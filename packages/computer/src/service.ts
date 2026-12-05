@@ -25,6 +25,9 @@ const cache = new Map<string, { ws: Workstation; at: number }>()
 const CACHE_MS = 60_000
 
 const isGone = (err: unknown) => /not ?found|404|does not exist/i.test(err instanceof Error ? err.message : String(err))
+// The computer's provider can't run on this server at all, e.g. a Docker
+// computer seen from a host without Docker after the server moved
+const isUnreachable = (err: unknown) => /isn't installed on the server/i.test(err instanceof Error ? err.message : String(err))
 
 // The person's computer, created on first need and resumed if it's sleeping.
 // Serialized per person with an advisory lock so two bots can't create two.
@@ -40,7 +43,7 @@ export async function getWorkstation(userId: string): Promise<Workstation> {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`computer:${userId}`}))`)
     let [row] = await tx.select().from(computers).where(eq(computers.userId, userId))
     // A computer that exists stays where it is; a new one goes to COMPUTER_PROVIDER
-    const provider = getProvider(row?.sandboxId ? row.provider : null)
+    let provider = getProvider(row?.sandboxId ? row.provider : null)
     const now = new Date()
 
     const create = async () => {
@@ -84,6 +87,13 @@ export async function getWorkstation(userId: string): Promise<Workstation> {
           })
           .where(eq(computers.userId, userId))
       } catch (err) {
+        if (isUnreachable(err) && getProvider(null).name !== row.provider) {
+          // Leave the old one where it is and start a new one on this server's provider
+          console.warn(`Computer ${row.sandboxId} (${row.provider}) can't be reached from this server; starting a new one`)
+          provider = getProvider(null)
+          handle = await create()
+          return new Workstation(handle)
+        }
         if (!isGone(err)) {
           await tx
             .update(computers)
