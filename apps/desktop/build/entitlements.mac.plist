@@ -8,5 +8,9 @@
     <true/>
     <key>com.apple.security.automation.apple-events</key>
     <true/>
+    <!-- Ad-hoc signatures carry no team ID, so the framework and native modules
+         can't pass library validation without this -->
+    <key>com.apple.security.cs.disable-library-validation</key>
+    <true/>
   </dict>
 </plist>

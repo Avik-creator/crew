@@ -17,6 +17,8 @@ protocols:
 mac:
   category: public.app-category.productivity
   hardenedRuntime: true
+  # Ad-hoc signature until there is a Developer ID. Set CSC_NAME to sign for real.
+  identity: "-"
   entitlementsInherit: build/entitlements.mac.plist
   extendInfo:
     NSScreenCaptureUsageDescription: Crew lets bots you choose see your screen while they work.
@@ -24,9 +26,9 @@ mac:
   target: [dmg, zip]
 dmg:
   artifactName: ${productName}-${version}.${ext}
-# Auto-update (P2): GitHub Releases of the private repo
+# Auto-update from this repo's GitHub Releases (the repo is public, so no token)
 publish:
   provider: github
   owner: Avik-creator
   repo: crew
-  private: true
+  private: false
