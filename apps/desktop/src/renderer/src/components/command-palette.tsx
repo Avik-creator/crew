@@ -15,11 +15,11 @@ function Item({ onSelect, icon, children, hint }: { onSelect: () => void; icon: 
   return (
     <Command.Item
       onSelect={onSelect}
-      className="flex cursor-default items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13px] data-[selected=true]:bg-hover [&>svg]:size-4 [&>svg]:text-muted"
+      className="flex h-9 cursor-default items-center gap-2.5 rounded-lg px-2.5 text-[13px] data-[selected=true]:bg-hover [&>svg]:size-4 [&>svg]:text-muted"
     >
       {icon}
       <span className="min-w-0 flex-1 truncate">{children}</span>
-      {hint ? <span className="shrink-0 text-[11.5px] text-faint">{hint}</span> : null}
+      {hint ? <span className="shrink-0 text-[12px] text-faint">{hint}</span> : null}
     </Command.Item>
   )
 }
@@ -75,8 +75,8 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
   return (
     <D.Root open={open} onOpenChange={onOpenChange}>
       <D.Portal>
-        <D.Overlay className="fixed inset-0 z-50 bg-black/30 animate-fade-in" />
-        <D.Content className="no-drag fixed left-1/2 top-[14vh] z-50 w-[min(600px,calc(100vw-32px))] -translate-x-1/2 overflow-hidden rounded-xl border border-line bg-panel shadow-pop outline-none">
+        <D.Overlay className="no-drag fixed inset-0 z-50 bg-black/40 animate-fade-in" />
+        <D.Content className="no-drag fixed left-1/2 top-[14vh] z-50 w-[min(600px,calc(100vw-32px))] -translate-x-1/2 overflow-hidden rounded-2xl bg-menu shadow-float outline-none animate-pop-in">
           <D.Title className="sr-only">Search</D.Title>
           <D.Description className="sr-only">Search conversations, bots and actions</D.Description>
           <Command shouldFilter={!results} loop>
@@ -84,12 +84,12 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
               value={query}
               onValueChange={setQuery}
               placeholder="Search messages, jump to a bot, or type a command…"
-              className="h-12 w-full border-b border-line bg-transparent px-4 text-[14px] outline-none placeholder:text-faint"
+              className="h-12 w-full border-b border-line bg-transparent px-4 text-[15px] outline-none placeholder:text-faint"
             />
             <Command.List className="max-h-[56vh] overflow-y-auto p-2">
               <Command.Empty className="px-3 py-8 text-center text-[13px] text-muted">Nothing found.</Command.Empty>
               {results?.messages.length ? (
-                <Command.Group heading="Messages" className="[&_[cmdk-group-heading]]:px-2.5 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-[11px] [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-faint">
+                <Command.Group heading="Messages" className="[&_[cmdk-group-heading]]:px-2.5 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-[12px] [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-faint">
                   {results.messages.map((m) => (
                     <Item key={m.id} icon={<MessageSquare />} onSelect={() => go(`/t/${m.threadId}`)} hint={threadName(m.threadId)}>
                       {m.snippet.split(/<<|>>/).map((s, i) => (i % 2 ? <mark key={i} className="rounded bg-accent-soft px-0.5 text-fg">{s}</mark> : <span key={i}>{s}</span>))}
@@ -97,7 +97,7 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
                   ))}
                 </Command.Group>
               ) : null}
-              <Command.Group heading="Bots" className="[&_[cmdk-group-heading]]:px-2.5 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-[11px] [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-faint">
+              <Command.Group heading="Bots" className="[&_[cmdk-group-heading]]:px-2.5 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-[12px] [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-faint">
                 {(bots.data ?? []).map((b) => (
                   <Item key={b.id} icon={<BotAvatar bot={b} size="xs" />} onSelect={() => b.directThreadId && go(`/t/${b.directThreadId}`)} hint={b.job}>
                     {b.name}
@@ -111,7 +111,7 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
                     </Item>
                   ))}
               </Command.Group>
-              <Command.Group heading="Actions" className="[&_[cmdk-group-heading]]:px-2.5 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-[11px] [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-faint">
+              <Command.Group heading="Actions" className="[&_[cmdk-group-heading]]:px-2.5 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-[12px] [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-faint">
                 <Item icon={<Plus />} onSelect={() => (onOpenChange(false), ui.editBot())}>New bot</Item>
                 <Item icon={<Users />} onSelect={() => (onOpenChange(false), ui.editGroup())}>New group</Item>
                 <Item icon={<Inbox />} onSelect={() => go("/inbox")}>Inbox</Item>

@@ -54,7 +54,7 @@ export function MentionMenu({ state, memberIds = [], id }: { state: MentionMenuS
       role="listbox"
       aria-label="Mention a bot"
       style={{ left, bottom, width: WIDTH }}
-      className="fixed z-50 max-h-72 overflow-y-auto rounded-xl border border-line bg-panel p-1 shadow-pop animate-fade-in"
+      className="fixed z-50 max-h-72 overflow-y-auto rounded-xl bg-menu p-1 shadow-float animate-menu-in"
       onMouseDown={(e) => e.preventDefault()}
     >
       {state.items.length ? (
@@ -76,15 +76,15 @@ export function MentionMenu({ state, memberIds = [], id }: { state: MentionMenuS
             <span className="min-w-0 flex-1">
               <span className="flex items-center gap-1.5">
                 <span className="truncate text-[13px] font-medium text-fg">{bot.name}</span>
-                {bot.status === "paused" ? <span className="text-[11px] text-faint">paused</span> : null}
+                {bot.status === "paused" ? <span className="text-[12px] text-faint">paused</span> : null}
               </span>
-              <span className="block truncate text-[11.5px] text-faint">{bot.job}</span>
+              <span className="block truncate text-[12px] text-faint">{bot.job}</span>
             </span>
             {showsMembership && !memberIds.includes(bot.id) ? <span className="shrink-0 text-[10.5px] text-faint">not here</span> : null}
           </div>
         ))
       ) : (
-        <p className="px-2.5 py-2 text-[12.5px] text-faint">No bot called “{state.query}”</p>
+        <p className="px-2.5 py-2 text-[12px] text-faint">No bot called “{state.query}”</p>
       )}
     </div>,
     document.body,

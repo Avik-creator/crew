@@ -59,7 +59,7 @@ export function ApprovalCard({ approval, compact }: { approval: Approval; compac
               Deny
             </Button>
             {approval.hard ? (
-              <span className="ml-auto flex items-center gap-1 text-[11.5px] text-faint">
+              <span className="ml-auto flex items-center gap-1 text-[12px] text-faint">
                 <Lock className="size-3" /> Always asks
               </span>
             ) : null}
@@ -84,7 +84,7 @@ export function TakeoverCard({ takeover, onOpenScreen }: { takeover: Takeover; o
         <div className="min-w-0 flex-1">
           <p className="text-[13px] font-medium">{takeover.botName} needs you</p>
           <p className="mt-0.5 text-[13px] text-muted">{takeover.reason}</p>
-          <p className="selectable mt-2 rounded-lg bg-panel/70 px-2.5 py-2 text-[12.5px]">{takeover.instruction}</p>
+          <p className="selectable mt-2 rounded-lg bg-inset px-2.5 py-2 text-[12px]">{takeover.instruction}</p>
           <Input className="mt-2 h-8" placeholder="Note for the bot (optional)" value={note} onChange={(e) => setNote(e.target.value)} />
           <div className="mt-2.5 flex flex-wrap gap-2">
             {onOpenScreen ? (

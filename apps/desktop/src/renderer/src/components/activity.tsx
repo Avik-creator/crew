@@ -87,7 +87,7 @@ export function BotEvent({ part, fromBotId }: { part: ToolPart; fromBotId?: stri
 
   if (name === "requestTakeover") {
     return (
-      <p className="my-1 flex items-center gap-2 text-[12.5px] text-muted">
+      <p className="my-1 flex items-center gap-2 text-[12px] text-muted">
         <Hand className="size-3.5 shrink-0 text-warn" />
         Asked you to take over{input.reason ? <span className="truncate text-faint">· {input.reason}</span> : null}
       </p>
@@ -98,12 +98,12 @@ export function BotEvent({ part, fromBotId }: { part: ToolPart; fromBotId?: stri
   const status = running ? "Sending…" : failed ? (part.errorText ?? output ?? "Not sent") : name === "handoff" ? "Handed off" : "Delivered"
 
   return (
-    <div className="my-1.5 w-full max-w-[30rem] overflow-hidden rounded-2xl border border-line bg-bg">
-      <div className="flex items-center gap-2 px-3 pt-2 text-[12.5px]">
+    <div className="my-1.5 w-full max-w-[30rem] overflow-hidden rounded-4xl bg-card">
+      <div className="flex items-center gap-2 px-3 pt-2 text-[12px]">
         {name === "handoff" ? <Users className="size-3.5 shrink-0 text-muted" /> : <ArrowRight className="size-3.5 shrink-0 text-muted" />}
         <span className="text-muted">{name === "handoff" ? "Handed off to" : "Messaged"}</span>
         {target ? <MentionChip bot={target} /> : <span className="font-medium">{input.to ?? "…"}</span>}
-        <span className={cn("ml-auto flex shrink-0 items-center gap-1 text-[11.5px]", failed ? "text-danger" : "text-faint")}>
+        <span className={cn("ml-auto flex shrink-0 items-center gap-1 text-[12px]", failed ? "text-danger" : "text-faint")}>
           {running ? <Spinner className="size-3" /> : null}
           <span className="max-w-48 truncate">{status}</span>
         </span>
@@ -121,7 +121,7 @@ export function BotEvent({ part, fromBotId }: { part: ToolPart; fromBotId?: stri
         <div className="h-2" />
       )}
       {pair && name === "messageBot" ? (
-        <Link href={`/t/${pair.id}`} className="flex items-center gap-1 border-t border-line px-3 py-1.5 text-[11.5px] text-muted hover:bg-hover hover:text-fg">
+        <Link href={`/t/${pair.id}`} className="flex items-center gap-1 border-t border-line px-3 py-1.5 text-[12px] text-muted hover:bg-hover hover:text-fg">
           Open their conversation <ChevronRight className="size-3" />
         </Link>
       ) : null}
@@ -146,7 +146,7 @@ function TeamEvent({ part }: { part: ToolPart }) {
   const href = name === "createGroup" ? (group ? `/t/${group.id}` : undefined) : bot?.directThreadId ? `/t/${bot.directThreadId}` : undefined
 
   return (
-    <div className={cn("my-1.5 w-full max-w-[30rem] overflow-hidden rounded-2xl border bg-bg", failed ? "border-danger/30" : "border-line")}>
+    <div className={cn("my-1.5 w-full max-w-[30rem] overflow-hidden rounded-4xl bg-card", failed && "ring-1 ring-danger/30")}>
       <div className="flex items-center gap-3 px-3 py-2.5">
         {name === "createGroup" ? (
           <GroupAvatar bots={members} size="lg" />
@@ -154,8 +154,8 @@ function TeamEvent({ part }: { part: ToolPart }) {
           <BotAvatar bot={bot ?? { name: input.name ?? "?", color: "violet", avatar: "" }} size="lg" working={running} />
         )}
         <div className="min-w-0 flex-1">
-          <p className="text-[11px] font-medium uppercase tracking-[0.04em] text-faint">{verb}</p>
-          <p className="truncate text-[13.5px] font-semibold">{name === "createGroup" ? input.name : (bot?.name ?? input.newName ?? input.name)}</p>
+          <p className="text-[12px] font-medium text-faint">{verb}</p>
+          <p className="truncate text-[13px] font-semibold">{name === "createGroup" ? input.name : (bot?.name ?? input.newName ?? input.name)}</p>
           <p className="truncate text-[12px] text-muted">
             {name === "createGroup"
               ? members.map((b, i) => b?.name ?? input.members?.[i]).join(", ")
@@ -169,7 +169,7 @@ function TeamEvent({ part }: { part: ToolPart }) {
       {failed ? (
         <p className="border-t border-line px-3 py-1.5 text-[12px] text-danger">{part.errorText ?? output}</p>
       ) : href && !running ? (
-        <Link href={href} className="flex items-center gap-1 border-t border-line px-3 py-1.5 text-[11.5px] text-muted hover:bg-hover hover:text-fg">
+        <Link href={href} className="flex items-center gap-1 border-t border-line px-3 py-1.5 text-[12px] text-muted hover:bg-hover hover:text-fg">
           {name === "createGroup" ? "Open the group" : `Chat with ${bot?.name ?? "it"}`} <ChevronRight className="size-3" />
         </Link>
       ) : null}
@@ -181,7 +181,7 @@ function TeamEvent({ part }: { part: ToolPart }) {
 // sums them up, so the person sees only who replied.
 export function BotMessagesDivider({ authors }: { authors: (Bot | undefined)[] }) {
   return (
-    <div className="mt-4 mb-1 flex items-center gap-3 text-[12.5px]">
+    <div className="mt-4 mb-1 flex items-center gap-3 text-[12px]">
       <span className="h-px flex-1 bg-line" />
       <span className="flex items-center gap-1.5 px-1">
         <MentionList bots={authors} />

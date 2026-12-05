@@ -160,7 +160,7 @@ export function SchedulesRoute() {
         description="Routines your bots run on their own, even when this app is closed."
         actions={<Button size="sm" onClick={() => setEditing({ open: true })} disabled={!bots.data?.length}><Plus /> New schedule</Button>}
       />
-      <div className="mx-auto max-w-3xl px-8 py-5">
+      <div className="mx-auto max-w-[44rem] px-8 py-5">
         {!schedules.data?.length ? (
           <EmptyState
             icon={<CalendarClock />}
@@ -169,13 +169,13 @@ export function SchedulesRoute() {
             action={bots.data?.length ? <Button variant="primary" onClick={() => setEditing({ open: true })}><Plus /> New schedule</Button> : undefined}
           />
         ) : (
-          <div className="divide-y divide-line rounded-xl border border-line bg-panel">
+          <div className="divide-y divide-line rounded-xl bg-card">
             {schedules.data.map((s) => (
               <div key={s.id} className="group flex items-center gap-3 p-3.5">
                 <BotAvatar bot={byId.get(s.botId)} size="md" />
                 <div className="min-w-0 flex-1">
-                  <p className="text-[13.5px] font-medium">{s.name}</p>
-                  <p className="text-[12.5px] text-muted">
+                  <p className="text-[13px] font-medium">{s.name}</p>
+                  <p className="text-[12px] text-muted">
                     {byId.get(s.botId)?.name} · {describeSchedule(s)}
                     {s.lastRunAt ? <span className="text-faint"> · last ran {ago(s.lastRunAt)}</span> : null}
                   </p>

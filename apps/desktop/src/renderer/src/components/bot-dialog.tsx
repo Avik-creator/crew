@@ -8,6 +8,7 @@ import { keys, useAction, useDevices } from "@/lib/queries"
 import type { Bot, BotColor } from "@/lib/types"
 import { cn, errorMessage } from "@/lib/utils"
 
+import { BODIES } from "./avatar-bodies"
 import { BOT_COLORS, BotAvatar } from "./bot-avatar"
 import { Button } from "./ui/button"
 import { Dialog, DialogContent } from "./ui/dialog"
@@ -42,7 +43,7 @@ const empty = (): Draft => ({
   job: "",
   instructions: "",
   color: (Object.keys(BOT_COLORS) as BotColor[])[Math.floor(Math.random() * 8)]!,
-  avatar: "",
+  avatar: BODIES[Math.floor(Math.random() * BODIES.length)]!.id,
   model: "default",
   runsOn: "cloud",
   deviceId: null,
@@ -112,7 +113,7 @@ export function BotDialog({ open, onOpenChange, bot }: { open: boolean; onOpenCh
       >
         <div className="space-y-5">
           <div className="flex items-center gap-4">
-            <BotAvatar bot={{ name: draft.name || "?", color: draft.color, avatar: draft.avatar }} size="xl" />
+            <BotAvatar bot={{ id: bot?.id, name: draft.name || "?", color: draft.color, avatar: draft.avatar }} size="xl" />
             <div className="min-w-0 flex-1 space-y-3">
               <Field label="Name">
                 <Input autoFocus value={draft.name} maxLength={50} placeholder="Ava" onChange={(e) => set("name", e.target.value)} />
@@ -130,14 +131,33 @@ export function BotDialog({ open, onOpenChange, bot }: { open: boolean; onOpenCh
                     style={{ background: BOT_COLORS[c].hex }}
                   />
                 ))}
-                <Input
-                  value={draft.avatar}
-                  onChange={(e) => set("avatar", [...e.target.value].slice(-1).join(""))}
-                  placeholder="Emoji"
-                  aria-label="Emoji"
-                  className="ml-1 h-7 w-16 text-center"
-                />
               </div>
+            </div>
+          </div>
+
+          <div>
+            <p className="mb-2 text-[13px] font-medium">Look</p>
+            <div role="radiogroup" aria-label="Look" className="grid grid-cols-[repeat(auto-fill,minmax(40px,1fr))] gap-1 rounded-xl bg-inset p-1.5">
+              {BODIES.map((b) => {
+                const on = draft.avatar === b.id
+                return (
+                  <button
+                    key={b.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={on}
+                    aria-label={b.name}
+                    title={b.name}
+                    onClick={() => set("avatar", b.id)}
+                    className={cn(
+                      "grid aspect-square place-items-center rounded-lg transition-[background-color,transform] duration-[120ms] hover:bg-hover active:scale-[0.96] active:duration-[50ms]",
+                      on && "bg-control ring-1 ring-line-strong",
+                    )}
+                  >
+                    <BotAvatar bot={{ id: b.id, name: b.name, color: draft.color, avatar: b.id }} size="md" />
+                  </button>
+                )
+              })}
             </div>
           </div>
 
@@ -169,7 +189,7 @@ export function BotDialog({ open, onOpenChange, bot }: { open: boolean; onOpenCh
           </Field>
 
           <div>
-            <p className="mb-1.5 text-[12.5px] font-medium">Works on</p>
+            <p className="mb-1.5 text-[12px] font-medium">Works on</p>
             <div role="radiogroup" aria-label="Works on" className="grid grid-cols-2 gap-1 rounded-xl bg-raised p-1">
               {[
                 { value: "cloud" as const, icon: Cloud, title: "Cloud computer" },
@@ -183,7 +203,7 @@ export function BotDialog({ open, onOpenChange, bot }: { open: boolean; onOpenCh
                   onClick={() => set("runsOn", o.value)}
                   className={cn(
                     "flex h-8 items-center justify-center gap-1.5 rounded-lg text-[13px]",
-                    draft.runsOn === o.value ? "bg-panel font-medium text-fg shadow-sm" : "text-muted hover:text-fg",
+                    draft.runsOn === o.value ? "bg-control font-medium text-fg" : "text-muted hover:text-fg",
                   )}
                 >
                   <o.icon className="size-3.5" />
@@ -204,7 +224,7 @@ export function BotDialog({ open, onOpenChange, bot }: { open: boolean; onOpenCh
                     options={devices.data.map((d) => ({ value: d.id, label: `${d.name}${d.online ? "" : " (offline)"}` }))}
                   />
                 ) : (
-                  <p className="rounded-lg bg-raised px-3 py-2 text-[12.5px] text-muted">Link this Mac first in Settings → This Mac.</p>
+                  <p className="rounded-lg bg-raised px-3 py-2 text-[12px] text-muted">Link this Mac first in Settings → This Mac.</p>
                 )}
               </div>
             ) : null}

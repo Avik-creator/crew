@@ -43,7 +43,7 @@ export function LinkSafetyDialog({ isOpen, onClose, onConfirm, url }: LinkSafety
           </>
         }
       >
-        <div className="selectable max-h-32 overflow-y-auto break-all rounded-lg border border-line bg-raised px-3 py-2 font-mono text-[12.5px] text-fg">
+        <div className="selectable max-h-32 overflow-y-auto break-all rounded-lg bg-inset px-3 py-2 font-mono text-[12px] text-fg">
           {url}
         </div>
       </DialogContent>

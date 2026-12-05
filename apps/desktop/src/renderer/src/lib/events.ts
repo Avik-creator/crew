@@ -4,6 +4,13 @@ import { fetchEventSource } from "@microsoft/fetch-event-source"
 import { serverBase, sessionToken } from "./api"
 import { liveRuns } from "./live"
 import { keys, messagesPulled, pullMessages, queryClient } from "./queries"
+import type { Thread } from "./types"
+
+// Set by the app shell, which owns navigation
+let onRemoved: (() => void) | null = null
+export const onOpenThreadRemoved = (fn: () => void) => {
+  onRemoved = fn
+}
 
 const invalidate = (key: readonly unknown[]) => void queryClient.invalidateQueries({ queryKey: key })
 
@@ -18,8 +25,17 @@ function handle(event: AppEvent) {
       invalidate(keys.threads)
       if (event.cleared) invalidate(keys.messages(event.threadId))
       return
+    case "thread.removed": {
+      queryClient.setQueryData<Thread[]>(keys.threads, (old) => old?.filter((t) => t.id !== event.threadId))
+      queryClient.removeQueries({ queryKey: keys.messages(event.threadId) })
+      invalidate(keys.archived)
+      // Another window deleted the chat this one has open
+      if (location.hash === `#/t/${event.threadId}`) onRemoved?.()
+      return
+    }
     case "team.updated":
       invalidate(keys.bots)
+      invalidate(keys.archived)
       invalidate(keys.threads)
       invalidate(keys.schedules)
       return

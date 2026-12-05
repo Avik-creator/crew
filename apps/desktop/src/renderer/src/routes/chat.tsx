@@ -1,8 +1,8 @@
-import { ArrowDown, Ellipsis, Eraser, Monitor, Pause, Pencil, Play, Trash, Users } from "lucide-react"
+import { ArrowDown, Ellipsis, Users } from "lucide-react"
+import { AnimatePresence, motion } from "motion/react"
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { useStickToBottom } from "use-stick-to-bottom"
 import { toast } from "sonner"
-import { useLocation } from "wouter"
 
 import { BotMessagesDivider } from "@/components/activity"
 import { AvatarStack, BotAvatar, GroupAvatar } from "@/components/bot-avatar"
@@ -12,14 +12,14 @@ import { Message, type ChatLayout } from "@/components/message"
 import { ChiefAvatar } from "@/components/sidebar"
 import { ScreenPanel } from "@/components/screen-panel"
 import { Button } from "@/components/ui/button"
-import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@/components/ui/menu"
+import { Menu, MenuContent, MenuTrigger } from "@/components/ui/menu"
+import { ActionItems, useThreadActions } from "@/lib/thread-actions"
 import { EmptyState, Tip } from "@/components/ui/misc"
 import { api } from "@/lib/api"
 import { liveRuns, useLiveRuns } from "@/lib/live"
 import { editNewestMessages, keys, queryClient, useAction, useApprovals, useBots, useMe, useMessages, useTakeovers, useThreads } from "@/lib/queries"
 import { useLiveMessage } from "@/lib/run-stream"
 import type { ActiveRun, Bot, StoredMessage, Thread } from "@/lib/types"
-import { useUI } from "@/lib/ui"
 import { cn, errorMessage, startsStretch } from "@/lib/utils"
 
 function LiveReply({ run, bot, layout, onMessageId }: { run: ActiveRun; bot: Bot | undefined; layout: ChatLayout; onMessageId: (id: string | null) => void }) {
@@ -55,12 +55,12 @@ function ChiefIntro({ bot, onPick }: { bot: Bot; onPick: (text: string) => void 
       <p className="mt-1 text-[13px] leading-relaxed text-muted">
         Tell me what you need help with. I'll set up the right bots, put them in groups, and get them working.
       </p>
-      <div className="mt-6 flex flex-col gap-2">
+      <div className="mt-6 flex flex-col gap-1.5">
         {CHIEF_STARTERS.map((s) => (
           <button
             key={s}
             onClick={() => onPick(s)}
-            className="rounded-2xl border border-line px-3.5 py-2.5 text-left text-[13px] text-fg transition-colors hover:border-line-strong hover:bg-hover"
+            className="rounded-xl bg-card px-3.5 py-2.5 text-left text-[13px] text-fg transition-[background-color,transform] duration-[120ms] hover:bg-raised active:scale-[0.98] active:duration-[50ms] motion-reduce:active:scale-100"
           >
             {s}
           </button>
@@ -85,86 +85,41 @@ function ThreadHeader({
   onScreen: () => void
   screenOpen: boolean
 }) {
-  const ui = useUI()
-  const [, navigate] = useLocation()
   const bot = thread.kind === "direct" ? bots[0] : undefined
-  const update = useAction((status: "active" | "paused") => api(`/bots/${bot!.id}`, { method: "PATCH", body: { status } }), [keys.bots])
-  const clear = useAction(() => api(`/threads/${thread.id}/clear`, { method: "POST" }), [keys.messages(thread.id), keys.threads])
-  const remove = useAction(() => api(`/threads/${thread.id}`, { method: "DELETE" }), [keys.threads])
-  const removeBot = useAction(() => api(`/bots/${bot!.id}`, { method: "DELETE" }), [keys.bots, keys.threads])
+  const actions = useThreadActions(thread, bot)
 
-  const floating = "border border-line bg-raised/90 text-fg/75 backdrop-blur transition-colors hover:bg-hover hover:text-fg"
+  const floating =
+    "bg-menu text-fg/80 shadow-float transition-[background-color,color,transform] duration-[120ms] hover:text-fg active:scale-[0.98] active:duration-[50ms] motion-reduce:active:scale-100"
 
-  // Floats over the transcript, after Rakazo: the conversation's name is a pill
-  // that opens the bot panel, and the window drags from a thin strip above it
+  // Floats over the transcript with no band behind it: the transcript fades out
+  // under it instead. The name is a pill that opens the bot panel, and the
+  // window drags from the strip around it.
   return (
-    <header className="pointer-events-none absolute inset-x-0 top-0 z-10 grid grid-cols-[1fr_minmax(0,auto)_1fr] items-center gap-2 px-[22px] py-[13px]">
-      <div className="absolute inset-x-0 top-0 -z-10 h-[76px] bg-linear-to-b from-bg via-bg/80 to-transparent" />
-      <div className="drag pointer-events-auto absolute inset-x-0 top-0 h-3" />
+    <header className="drag absolute inset-x-0 top-0 z-10 grid grid-cols-[1fr_minmax(0,auto)_1fr] items-center gap-2 px-4 py-3">
       <span />
       <Tip label={screenOpen ? "Hide details" : bots.length ? "Screen and routines" : title}>
         <button
           onClick={onScreen}
-          className={cn("no-drag pointer-events-auto flex min-w-0 items-center gap-2 rounded-full py-1 ps-1 pe-3.5", floating, screenOpen && "bg-hover text-fg")}
+          className={cn("no-drag flex h-9 min-w-0 items-center gap-2 rounded-full ps-1.5 pe-3.5", floating, screenOpen && "text-fg ring-1 ring-line-strong")}
           aria-expanded={screenOpen}
         >
           {bot ? (
-            bot.role === "chief" ? <ChiefAvatar bot={bot} working={working} /> : <BotAvatar bot={bot} size="sm" working={working} className="size-[26px]" />
+            bot.role === "chief" ? <ChiefAvatar bot={bot} working={working} /> : <BotAvatar bot={bot} size="sm" working={working} className="size-6" />
           ) : thread.kind === "group" ? <GroupAvatar bots={bots} size="sm" /> : <AvatarStack bots={bots} size="xs" />}
-          <span className="truncate text-[15px] font-medium text-fg">{title}</span>
+          <span className="truncate text-[14px] font-medium text-fg">{title}</span>
           {working ? <span className="size-1.5 shrink-0 rounded-full bg-working animate-pulse-soft" aria-label="Working" /> : null}
           {bot?.status === "paused" ? <span className="shrink-0 text-[12px] text-faint">Paused</span> : null}
         </button>
       </Tip>
-      <div className="no-drag pointer-events-auto flex items-center justify-end gap-1.5">
+      <div className="flex items-center justify-end gap-1.5">
         <Menu>
           <MenuTrigger asChild>
-            <button className={cn("grid size-9 place-items-center rounded-full", floating)} aria-label="More">
-              <Ellipsis className="size-[17px]" strokeWidth={1.6} />
+            <button className={cn("no-drag grid size-9 place-items-center rounded-full", floating)} aria-label="More">
+              <Ellipsis className="size-4" strokeWidth={1.9} />
             </button>
           </MenuTrigger>
           <MenuContent>
-            {bot ? (
-              <>
-                <MenuItem onSelect={() => ui.editBot(bot)}>
-                  <Pencil /> Edit {bot.name}
-                </MenuItem>
-                <MenuItem onSelect={() => update.mutate(bot.status === "paused" ? "active" : "paused")}>
-                  {bot.status === "paused" ? <Play /> : <Pause />} {bot.status === "paused" ? "Resume" : "Pause"}
-                </MenuItem>
-              </>
-            ) : thread.kind === "group" ? (
-              <MenuItem onSelect={() => ui.editGroup(thread)}>
-                <Pencil /> Edit group
-              </MenuItem>
-            ) : null}
-            <MenuItem onSelect={() => clear.mutate(undefined)}>
-              <Eraser /> Clear conversation
-            </MenuItem>
-            <MenuSeparator />
-            {bot ? (
-              <MenuItem
-                danger
-                onSelect={() => {
-                  const ask =
-                    bot.role === "chief"
-                      ? `Remove ${bot.name}? Its chat goes too. You can bring it back in Settings.`
-                      : `Delete ${bot.name}? Its chat and notes are removed.`
-                  if (confirm(ask)) removeBot.mutate(undefined, { onSuccess: () => navigate("/") })
-                }}
-              >
-                <Trash /> {bot.role === "chief" ? "Remove assistant" : "Delete bot"}
-              </MenuItem>
-            ) : (
-              <MenuItem
-                danger
-                onSelect={() => {
-                  if (confirm("Delete this conversation?")) remove.mutate(undefined, { onSuccess: () => navigate("/") })
-                }}
-              >
-                <Trash /> Delete conversation
-              </MenuItem>
-            )}
+            <ActionItems actions={actions} via="menu" />
           </MenuContent>
         </Menu>
       </div>
@@ -200,6 +155,17 @@ export function ChatRoute({ threadId }: { threadId: string }) {
       return value
     })
   const [liveIds, setLiveIds] = useState<Record<string, string | null>>({})
+  // Messages that arrive while the chat is open rise in; the ones it opened
+  // with, and a saved copy taking over from a draft or a live reply, don't
+  const entering = useRef<Map<string, boolean> | null>(null)
+  if (!entering.current && messages.data) entering.current = new Map(messages.data.map((m) => [m.id, false]))
+  const enters = (id: string) => {
+    const seen = entering.current
+    if (!seen) return false
+    if (!seen.has(id)) seen.set(id, true)
+    return seen.get(id)!
+  }
+  const settle = (id: string) => entering.current?.set(id, false)
   // The transcript mounts once its messages are in, so its first size is the
   // whole chat and the jump to the bottom is instant
   const { scrollRef, contentRef, isAtBottom, scrollToBottom } = useStickToBottom({ resize: "smooth", initial: "instant" })
@@ -260,6 +226,7 @@ export function ChatRoute({ threadId }: { threadId: string }) {
     void scrollToBottom()
     try {
       const res = await send.mutateAsync(msg)
+      settle(res.message.id)
       editNewestMessages(threadId, (old) => {
         const list = old.filter((m) => m.id !== draft.id)
         return list.some((m) => m.id === res.message.id) ? list : [...list, res.message]
@@ -322,7 +289,10 @@ export function ChatRoute({ threadId }: { threadId: string }) {
           onScreen={() => setScreen((s) => ({ open: !s.open, botId: s.botId }))}
         />
         <div className="relative min-h-0 flex-1">
-          <div ref={scrollRef} className="h-full overflow-y-auto [overflow-anchor:none]">
+          <div
+            ref={scrollRef}
+            className="h-full overflow-y-auto [overflow-anchor:none] [mask-image:linear-gradient(to_bottom,transparent_0,black_60px)]"
+          >
             {messages.isPending ? null : messages.isError && !shown.length ? (
               <div className="flex h-full flex-col items-center justify-center gap-3 px-6 text-center text-[13px] text-muted">
                 Couldn't load this conversation.
@@ -331,7 +301,7 @@ export function ChatRoute({ threadId }: { threadId: string }) {
                 </Button>
               </div>
             ) : (
-              <div ref={contentRef} className={cn("pb-12", empty && "h-full")}>
+              <div ref={contentRef} className={cn("pb-12 animate-fade-in", empty && "h-full")}>
                 {empty ? (
                   <div className="flex h-full items-center justify-center px-6">
                     <div className="max-w-sm text-center">
@@ -342,7 +312,7 @@ export function ChatRoute({ threadId }: { threadId: string }) {
                           <BotAvatar bot={members[0]} size="xl" className="mx-auto" />
                           <h2 className="mt-4 text-[17px] font-semibold tracking-[-0.01em]">{members[0].name}</h2>
                           <p className="mt-1 text-[13px] text-muted">{members[0].job}</p>
-                          <p className="mt-5 text-[12.5px] leading-relaxed text-faint">
+                          <p className="mt-5 text-[13px] leading-relaxed text-faint">
                             Ask for something. It works on its own screen, uses the apps you connected, and can bring in a teammate when you type @.
                           </p>
                         </>
@@ -360,7 +330,7 @@ export function ChatRoute({ threadId }: { threadId: string }) {
                     </div>
                   </div>
                 ) : (
-                  <div className="px-[max(1.75rem,calc((100%-60rem)/2))] pt-[72px]">
+                  <div className="px-[max(1.5rem,calc((100%-60rem)/2))] pt-16">
                     {messages.hasNextPage ? (
                       <div className="flex justify-center pb-2">
                         <Button variant="ghost" size="sm" loading={messages.isFetchingNextPage} onClick={loadEarlier}>
@@ -391,7 +361,7 @@ export function ChatRoute({ threadId }: { threadId: string }) {
                             ? ({ kind: "bot", bot: byId.get(m.authorId ?? "") } as const)
                             : ({ kind: "system" } as const)
                       return (
-                        <div key={m.id} data-message-id={m.id}>
+                        <div key={m.id} data-message-id={m.id} className={cn(enters(m.id) && "animate-msg-in")}>
                           <Message
                             id={m.id}
                             author={author}
@@ -412,13 +382,15 @@ export function ChatRoute({ threadId }: { threadId: string }) {
                       <Message id="pending" author={{ kind: "bot", bot: thread.kind === "direct" ? members[0] : undefined }} parts={[]} streaming layout="direct" />
                     ) : null}
                     {live.map((r) => (
+                      <div key={r.runId} className="animate-msg-in">
                       <LiveReply
                         key={r.runId}
                         run={r}
                         bot={byId.get(r.botId)}
                         layout={layout}
-                        onMessageId={(id) => setLiveIds((s) => (s[r.runId] === id ? s : { ...s, [r.runId]: id }))}
+                        onMessageId={(id) => (id && settle(id), setLiveIds((s) => (s[r.runId] === id ? s : { ...s, [r.runId]: id })))}
                       />
+                      </div>
                     ))}
                     {pendingTakeovers.map((t) => (
                       <div key={t.id} className="pt-2">
@@ -433,7 +405,7 @@ export function ChatRoute({ threadId }: { threadId: string }) {
           {!isAtBottom ? (
             <button
               onClick={() => void scrollToBottom()}
-              className="absolute bottom-11 left-1/2 grid size-9 -translate-x-1/2 place-items-center rounded-full border border-line bg-raised/90 text-fg/75 shadow-md backdrop-blur transition-colors hover:bg-hover hover:text-fg animate-fade-in"
+              className="absolute bottom-11 left-1/2 grid size-9 -translate-x-1/2 place-items-center rounded-full bg-menu text-fg/80 shadow-float transition-colors duration-[120ms] hover:text-fg animate-fade-in"
               aria-label="Jump to latest"
             >
               <ArrowDown className="size-4" />
@@ -454,15 +426,28 @@ export function ChatRoute({ threadId }: { threadId: string }) {
           </div>
         ) : (
           <div className="px-[max(1.5rem,calc((100%-60rem)/2))] pb-5 pt-2">
-            <p className="mx-auto max-w-3xl rounded-[22px] border border-dashed border-line px-4 py-3 text-center text-[12.5px] text-faint">
+            <p className="mx-auto max-w-3xl rounded-[22px] bg-card px-4 py-3 text-center text-[13px] text-muted">
               {me.data ? "This is between bots. Message one of them directly to step in." : null}
             </p>
           </div>
         )}
       </div>
-      {screen.open ? (
-        <ScreenPanel bots={members} initialBotId={screen.botId ?? live[0]?.botId} controlRequested={screen.control} onClose={() => setScreen({ open: false })} />
-      ) : null}
+      {/* The panel keeps its width and slides in from the right while the chat
+          eases over to make room */}
+      <AnimatePresence initial={false}>
+        {screen.open ? (
+          <motion.div
+            key="panel"
+            className="flex h-full shrink-0 justify-end overflow-hidden"
+            initial={{ width: 0 }}
+            animate={{ width: "auto" }}
+            exit={{ width: 0 }}
+            transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+          >
+            <ScreenPanel bots={members} initialBotId={screen.botId ?? live[0]?.botId} controlRequested={screen.control} onClose={() => setScreen({ open: false })} />
+          </motion.div>
+        ) : null}
+      </AnimatePresence>
     </div>
   )
 }

@@ -51,12 +51,12 @@ export function AuthRoute({ onSignedIn }: { onSignedIn: () => void }) {
           <Field label="Password">
             <Input type="password" value={password} minLength={8} onChange={(e) => setPassword(e.target.value)} placeholder="At least 8 characters" required />
           </Field>
-          {error ? <p className="rounded-lg bg-danger/10 px-3 py-2 text-[12.5px] text-danger">{error}</p> : null}
+          {error ? <p className="rounded-lg bg-danger/10 px-3 py-2 text-[12px] text-danger">{error}</p> : null}
           <Button type="submit" variant="primary" size="lg" className="w-full" loading={busy}>
             {mode === "in" ? "Sign in" : "Create account"}
           </Button>
         </div>
-        <p className="mt-4 text-center text-[12.5px] text-muted">
+        <p className="mt-4 text-center text-[12px] text-muted">
           {mode === "in" ? "New here? " : "Already have an account? "}
           <button type="button" className="font-medium text-accent hover:underline" onClick={() => setMode(mode === "in" ? "up" : "in")}>
             {mode === "in" ? "Create an account" : "Sign in"}

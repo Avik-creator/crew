@@ -245,7 +245,7 @@ export function ToolRow({ part, step, children }: { part: ToolPart; step?: boole
         {expandable ? <ChevronRight className={cn("text-faint opacity-0 transition group-hover:opacity-100", open && "rotate-90 opacity-100")} /> : null}
       </button>
       {open ? (
-        <div className="selectable ml-5 mt-1 mb-1.5 max-h-72 overflow-auto rounded-lg border border-line bg-raised/60 p-2.5 font-mono text-[11.5px] leading-relaxed text-muted">
+        <div className="selectable ml-5 mt-1 mb-1.5 max-h-72 overflow-auto rounded-lg bg-inset p-2.5 font-mono text-[12px] leading-relaxed text-muted">
           {part.input && Object.keys(part.input).length ? <pre className="whitespace-pre-wrap break-all">{JSON.stringify(part.input, null, 2)}</pre> : null}
           {out ? <pre className={cn("mt-2 whitespace-pre-wrap break-all border-t border-line pt-2", failed && "text-danger")}>{out.slice(0, 8000)}</pre> : null}
         </div>

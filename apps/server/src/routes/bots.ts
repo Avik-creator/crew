@@ -1,5 +1,5 @@
 import { createBot, ensureChief, setBotServers, setChiefDismissed } from "@crew/agent"
-import { botServers, bots, db, mcpServers, threadMembers, threads } from "@crew/db"
+import { botServers, bots, db, mcpServers, runs, threadMembers, threads } from "@crew/db"
 import { getScreenUpstream, releaseDisplay } from "@crew/computer"
 import { botInputSchema } from "@crew/shared"
 import { signToken } from "@crew/shared/node"
@@ -10,11 +10,31 @@ import { z } from "zod"
 
 import { publish } from "../lib/bus"
 import { badRequest, notFound, requireUser, type AppEnv } from "../lib/http"
+import { runner } from "../lib/runner"
 import { ownDevice } from "./devices"
 
 export async function ownBot(userId: string, botId: string) {
   const [bot] = await db.select().from(bots).where(and(eq(bots.id, botId), eq(bots.userId, userId)))
   return bot ?? notFound("That bot")
+}
+
+// The bot's direct chat and its chats with other bots; groups aren't its own
+async function ownThreadIds(botId: string) {
+  const rows = await db
+    .select({ id: threads.id })
+    .from(threads)
+    .innerJoin(threadMembers, eq(threadMembers.threadId, threads.id))
+    .where(and(eq(threadMembers.botId, botId), ne(threads.kind, "group")))
+  return rows.map((r) => r.id)
+}
+
+// Ends whatever the bot is doing, so an archived or deleted bot goes quiet now
+async function stopRuns(botId: string) {
+  const live = await db
+    .select({ id: runs.id })
+    .from(runs)
+    .where(and(eq(runs.botId, botId), inArray(runs.status, ["queued", "running"])))
+  await Promise.all(live.map((r) => runner.cancel(r.id).catch(() => {})))
 }
 
 // Built-in connectors, plus custom ones this person added
@@ -39,13 +59,15 @@ export const botRoutes = new Hono<AppEnv>()
   .use(requireUser)
   .get("/", async (c) => {
     const user = c.get("user")
-    await ensureChief(user.id)
+    const archived = c.req.query("archived") === "true"
+    if (!archived) await ensureChief(user.id)
     const rows = await db
       .select()
       .from(bots)
-      .where(and(eq(bots.userId, user.id), ne(bots.status, "hidden")))
+      .where(and(eq(bots.userId, user.id), archived ? eq(bots.status, "hidden") : ne(bots.status, "hidden")))
       .orderBy(bots.createdAt)
-    const links = await db.select().from(botServers)
+    // Only this person's bots' links, not everyone's
+    const links = rows.length ? await db.select().from(botServers).where(inArray(botServers.botId, rows.map((b) => b.id))) : []
     const direct = await db
       .select({ threadId: threads.id, botId: threadMembers.botId })
       .from(threads)
@@ -89,19 +111,45 @@ export const botRoutes = new Hono<AppEnv>()
     publish(user.id, { type: "team.updated" })
     return c.json(updated)
   })
+  // Puts a bot away: it stops working and leaves the sidebar, and its chat and
+  // notes stay for when it comes back
+  .post("/:id/archive", async (c) => {
+    const user = c.get("user")
+    const bot = await ownBot(user.id, c.req.param("id"))
+    if (bot.role === "chief") badRequest("The main assistant can be removed, not archived.")
+    const own = await ownThreadIds(bot.id)
+    await db.transaction(async (tx) => {
+      await tx.update(bots).set({ status: "hidden" }).where(eq(bots.id, bot.id))
+      if (own.length) await tx.update(threads).set({ archived: true }).where(inArray(threads.id, own))
+    })
+    await stopRuns(bot.id)
+    publish(user.id, { type: "team.updated" })
+    return c.body(null, 204)
+  })
+  .post("/:id/restore", async (c) => {
+    const user = c.get("user")
+    const bot = await ownBot(user.id, c.req.param("id"))
+    const own = await ownThreadIds(bot.id)
+    await db.transaction(async (tx) => {
+      await tx.update(bots).set({ status: "active" }).where(eq(bots.id, bot.id))
+      if (own.length) await tx.update(threads).set({ archived: false }).where(inArray(threads.id, own))
+    })
+    publish(user.id, { type: "team.updated" })
+    return c.json({ id: bot.id, directThreadId: own[0] ?? null })
+  })
   .delete("/:id", async (c) => {
     const user = c.get("user")
     const bot = await ownBot(user.id, c.req.param("id"))
+    await stopRuns(bot.id)
     // Remove the bot's own threads; groups keep their history without it
-    const direct = await db
-      .select({ id: threads.id })
-      .from(threads)
-      .innerJoin(threadMembers, eq(threadMembers.threadId, threads.id))
-      .where(and(eq(threadMembers.botId, bot.id), ne(threads.kind, "group")))
-    for (const t of direct) await db.delete(threads).where(eq(threads.id, t.id))
-    await db.delete(bots).where(eq(bots.id, bot.id))
+    const own = await ownThreadIds(bot.id)
+    await db.transaction(async (tx) => {
+      if (own.length) await tx.delete(threads).where(inArray(threads.id, own))
+      await tx.delete(bots).where(eq(bots.id, bot.id))
+    })
     if (bot.role === "chief") await setChiefDismissed(user.id, true)
     if (bot.runsOn === "cloud") void releaseDisplay(user.id, bot.displayNumber).catch(() => {})
+    for (const id of own) publish(user.id, { type: "thread.removed", threadId: id })
     publish(user.id, { type: "team.updated" })
     return c.body(null, 204)
   })

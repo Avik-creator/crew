@@ -3,6 +3,7 @@ import { useEffect, useState } from "react"
 import { toast } from "sonner"
 
 import { TelegramSettings } from "@/components/telegram-settings"
+import { confirmAction } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Badge, PageHeader, Section, Switch } from "@/components/ui/misc"
@@ -19,7 +20,7 @@ function Row({ title, body, children }: { title: string; body?: string; children
     <div className="flex items-center justify-between gap-6 py-3">
       <div className="min-w-0">
         <p className="text-[13px] font-medium">{title}</p>
-        {body ? <p className="text-[12.5px] text-muted">{body}</p> : null}
+        {body ? <p className="text-[12px] text-muted">{body}</p> : null}
       </div>
       <div className="flex shrink-0 items-center gap-2">{children}</div>
     </div>
@@ -66,11 +67,11 @@ function ThisMac() {
   if (!state) return null
   if (!state.linked) {
     return (
-      <div className="flex items-center gap-4 rounded-xl border border-line bg-panel p-4">
+      <div className="flex items-center gap-4 rounded-xl bg-card p-4">
         <Laptop className="size-5 text-muted" />
         <div className="flex-1">
           <p className="text-[13px] font-medium">Let bots use this Mac</p>
-          <p className="text-[12.5px] text-muted">Bots set to “Your Mac” run commands and use apps here. Commands and file changes ask you first.</p>
+          <p className="text-[12px] text-muted">Bots set to “Your Mac” run commands and use apps here. Commands and file changes ask you first.</p>
         </div>
         <Button
           variant="primary"
@@ -99,7 +100,7 @@ function ThisMac() {
     refresh()
   }
   return (
-    <div className="divide-y divide-line rounded-xl border border-line bg-panel px-4">
+    <div className="divide-y divide-line rounded-xl bg-card px-4">
       <Row title={state.name ?? "This Mac"} body={state.error ?? (state.online ? "Connected. Bots can use it." : "Offline. Reconnecting…")}>
         <Badge tone={state.online ? "ok" : "neutral"}>{state.online ? "Online" : "Offline"}</Badge>
         <Button size="sm" variant="ghost" onClick={() => window.crew.device.unlink().then(refresh)}>
@@ -134,7 +135,7 @@ function ThisMac() {
         <div className="flex items-center justify-between">
           <div>
             <p className="text-[13px] font-medium">Folders bots can read and write</p>
-            <p className="text-[12.5px] text-muted">Everything else on this Mac is off limits to file tools.</p>
+            <p className="text-[12px] text-muted">Everything else on this Mac is off limits to file tools.</p>
           </div>
           <Button
             size="sm"
@@ -159,7 +160,7 @@ function ThisMac() {
       </div>
       <div className="py-3">
         <p className="text-[13px] font-medium">Command rules</p>
-        <p className="text-[12.5px] text-muted">Commands run only after you approve, unless they match an allow rule. End with a space and * to match a command and any arguments, like git *</p>
+        <p className="text-[12px] text-muted">Commands run only after you approve, unless they match an allow rule. End with a space and * to match a command and any arguments, like git *</p>
         <div className="mt-2 flex gap-2">
           <Input className="h-8 font-mono" placeholder="git status *" value={pattern} onChange={(e) => setPattern(e.target.value)} />
           <Button size="sm" disabled={!pattern} onClick={() => addRule.mutate({ pattern, mode: "always_allow" }, { onSuccess: () => setPattern("") })}>Allow</Button>
@@ -178,7 +179,7 @@ function ThisMac() {
         </div>
       </div>
       <Row title="Kill switch" body="Stops every bot using this Mac, from anywhere.">
-        <kbd className="rounded-md border border-line bg-raised px-2 py-0.5 text-[12px]">⌘ ⇧ Esc</kbd>
+        <kbd className="rounded-md bg-control px-2 py-0.5 text-[12px]">⌘ ⇧ Esc</kbd>
       </Row>
     </div>
   )
@@ -204,9 +205,9 @@ export function SettingsRoute({ onSignOut }: { onSignOut: () => void }) {
   return (
     <div className="h-full overflow-y-auto">
       <PageHeader title="Settings" />
-      <div className="mx-auto max-w-2xl px-8 pb-16">
+      <div className="mx-auto max-w-[44rem] px-8 pb-16">
         <Section title="Cloud computer" description="One computer shared by your bots. Each bot gets its own screen; files and logins are shared.">
-          <div className="divide-y divide-line rounded-xl border border-line bg-panel px-4">
+          <div className="divide-y divide-line rounded-xl bg-card px-4">
             <Row title="Status" body={computer?.lastActiveAt ? `Last used ${ago(computer.lastActiveAt)}. Sleeps after 10 idle minutes.` : "Starts the first time a bot needs a screen."}>
               <Cloud className="size-4 text-muted" />
               {computer ? <Badge tone={COMPUTER_STATUS[computer.status].tone}>{COMPUTER_STATUS[computer.status].label}</Badge> : null}
@@ -221,7 +222,11 @@ export function SettingsRoute({ onSignOut }: { onSignOut: () => void }) {
                 size="sm"
                 variant="danger-ghost"
                 loading={reset.isPending}
-                onClick={() => confirm("Delete the cloud computer and everything on it?") && reset.mutate(undefined)}
+                onClick={() =>
+                  void confirmAction({ title: "Delete the cloud computer?", body: "Everything on it is removed. Bots get a fresh one next time they need it.", action: "Delete", danger: true }).then(
+                    (ok) => ok && reset.mutate(undefined),
+                  )
+                }
               >
                 <RotateCcw /> Reset
               </Button>
@@ -231,7 +236,7 @@ export function SettingsRoute({ onSignOut }: { onSignOut: () => void }) {
 
         {s?.chiefDismissed ? (
           <Section title="Main assistant">
-            <div className="divide-y divide-line rounded-xl border border-line bg-panel px-4">
+            <div className="divide-y divide-line rounded-xl bg-card px-4">
               <Row title="Crew" body="The bot that sets up and manages your other bots from chat. You removed it.">
                 <Button size="sm" loading={restoreChief.isPending} onClick={() => restoreChief.mutate(undefined)}>
                   Bring it back
@@ -250,7 +255,7 @@ export function SettingsRoute({ onSignOut }: { onSignOut: () => void }) {
         </Section>
 
         <Section title="Notifications">
-          <div className="divide-y divide-line rounded-xl border border-line bg-panel px-4">
+          <div className="divide-y divide-line rounded-xl bg-card px-4">
             {(
               [
                 ["replies", "Replies", "When a bot finishes something you didn't wait for."],
@@ -277,7 +282,7 @@ export function SettingsRoute({ onSignOut }: { onSignOut: () => void }) {
         </Section>
 
         <Section title="Account">
-          <div className="divide-y divide-line rounded-xl border border-line bg-panel px-4">
+          <div className="divide-y divide-line rounded-xl bg-card px-4">
             <Row title={me.data?.user.name ?? ""} body={me.data?.user.email}>
               <Button size="sm" variant="ghost" onClick={onSignOut}>Sign out</Button>
             </Row>

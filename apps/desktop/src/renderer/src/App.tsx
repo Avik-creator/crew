@@ -1,16 +1,19 @@
 import { QueryClientProvider } from "@tanstack/react-query"
+import { MotionConfig } from "motion/react"
 import { useEffect, useState } from "react"
 import { toast, Toaster } from "sonner"
 import { Route, Switch, useLocation } from "wouter"
 
 import { ErrorBoundary } from "@/components/error-boundary"
 import { Sidebar } from "@/components/sidebar"
+import { ConfirmHost } from "@/components/ui/dialog"
 import { TipProvider } from "@/components/ui/misc"
 import { Spinner } from "@/components/ui/spinner"
 import { api, auth, initApi, onUnauthorized } from "@/lib/api"
-import { connectEvents } from "@/lib/events"
+import { connectEvents, onOpenThreadRemoved } from "@/lib/events"
 import { keys, queryClient, useApprovals, useMe, useTakeovers } from "@/lib/queries"
 import { UIProvider } from "@/components/ui-provider"
+import { ArchivedRoute } from "@/routes/archived"
 import { AuthRoute } from "@/routes/auth"
 import { ChatRoute } from "@/routes/chat"
 import { ConnectionsRoute } from "@/routes/connections"
@@ -58,6 +61,7 @@ function Shell({ onSignOut }: { onSignOut: () => void }) {
       } else if (u.host === "t") navigate(`/t${u.pathname}`)
     })
     const offNav = window.crew.onNavigate(navigate)
+    onOpenThreadRemoved(() => navigate("/"))
     return () => {
       offLink()
       offNav()
@@ -78,6 +82,7 @@ function Shell({ onSignOut }: { onSignOut: () => void }) {
           <Route path="/connections" component={ConnectionsRoute} />
           <Route path="/schedules" component={SchedulesRoute} />
           <Route path="/memory" component={MemoryRoute} />
+          <Route path="/archived" component={ArchivedRoute} />
           <Route path="/settings">{() => <SettingsRoute onSignOut={onSignOut} />}</Route>
           <Route component={HomeRoute} />
         </Switch>
@@ -109,6 +114,7 @@ export function App() {
 
   return (
     <QueryClientProvider client={queryClient}>
+      <MotionConfig reducedMotion="user">
       <TipProvider>
         {state === "loading" ? (
           <div className="grid h-full place-items-center bg-bg">
@@ -121,8 +127,14 @@ export function App() {
             <Shell onSignOut={signOut} />
           </UIProvider>
         )}
-        <Toaster position="bottom-right" toastOptions={{ className: "!bg-panel !text-fg !border-line" }} />
+        <ConfirmHost />
+        <Toaster
+          position="bottom-right"
+          gap={8}
+          toastOptions={{ className: "!rounded-xl !bg-menu !text-fg !border-0 !shadow-float !text-[13px] !font-sans" }}
+        />
       </TipProvider>
+      </MotionConfig>
     </QueryClientProvider>
   )
 }

@@ -54,6 +54,8 @@ const api = {
   },
   onDeepLink: (cb: (url: string) => void) => listen("crew:deep-link", cb),
   onNavigate: (cb: (path: string) => void) => listen("crew:navigate", cb),
+  // App menu actions: "new-bot" | "new-group" | "search"
+  onMenu: (cb: (command: "new-bot" | "new-group" | "search") => void) => listen("crew:menu", cb),
 }
 
 contextBridge.exposeInMainWorld("crew", api)

@@ -17,13 +17,13 @@ export function InboxRoute() {
   return (
     <div className="h-full overflow-y-auto">
       <PageHeader title="Inbox" description="Things your bots are waiting on you for." />
-      <div className="mx-auto max-w-2xl px-8 py-4">
+      <div className="mx-auto max-w-[44rem] px-8 py-4">
         {!items.length && !approvals.isLoading ? (
           <EmptyState icon={<Inbox />} title="You're all caught up" body="When a bot needs your OK or your hands on its screen, it shows up here." />
         ) : (
           items.map((item) => (
             <div key={item.kind === "approval" ? item.a.id : item.t.id} className="py-1">
-              <div className="flex items-center justify-between text-[11.5px] text-faint">
+              <div className="flex items-center justify-between text-[12px] text-faint">
                 <span>{ago(item.at)}</span>
                 {(item.kind === "approval" ? item.a.threadId : item.t.threadId) ? (
                   <Link href={`/t/${item.kind === "approval" ? item.a.threadId : item.t.threadId}`} className="hover:text-accent">

@@ -54,14 +54,14 @@ export function ConnectCard({ request, why, botName }: { request: ConnectRequest
   }
 
   return (
-    <div className="my-1 flex w-full max-w-md items-center gap-3 rounded-xl border border-line bg-panel p-3">
+    <div className="my-1 flex w-full max-w-md items-center gap-3 rounded-xl bg-card p-3">
       <ConnectorIcon icon={request.icon} />
       <div className="min-w-0 flex-1">
         <p className="text-[13px] font-medium">
           {connected ? `${request.name} is connected` : `${botName ?? "This bot"} wants to use ${request.name}`}
         </p>
         {connected ? null : why ? <p className="line-clamp-2 text-[12px] text-muted">{why}</p> : null}
-        {server?.connection?.error && !connected ? <p className="text-[11.5px] text-danger">{server.connection.error}</p> : null}
+        {server?.connection?.error && !connected ? <p className="text-[12px] text-danger">{server.connection.error}</p> : null}
       </div>
       {connected ? (
         sent ? (

@@ -8,6 +8,12 @@ import type { TurnContext } from "../context"
 import { nextRunAt } from "../schedules"
 import { createBot, createGroup, setBotServers } from "../team"
 
+// The bodies the desktop app can draw (open-bot-avatar's examples and gallery)
+const LOOKS = [
+  "controller", "barbell", "mug", "lightbulb", "chat", "sprout", "watering-can",
+  "book", "brain", "bull", "bunny", "camera", "cat", "cloud", "egg", "ghost", "magnifier", "paint-brush", "palette", "rocket", "shield", "star", "witch-hat",
+] as const
+
 const norm = (s: string) => s.trim().replace(/^@/, "").toLowerCase()
 
 async function teamOf(userId: string) {
@@ -39,7 +45,11 @@ async function serverIdsFor(userId: string, names: string[] | undefined) {
 const botFields = {
   instructions: z.string().max(BOT_INSTRUCTIONS_MAX).optional().describe("How it should work: tone, rules, what to check first"),
   color: z.enum(BOT_COLOR_NAMES).optional(),
-  emoji: z.string().max(8).optional().describe("One emoji for its face; leave out for the default face"),
+  look: z
+    .enum(LOOKS)
+    .optional()
+    .describe("Its avatar body, an object that fits its job (a book for a writer, a magnifier for research); leave out to pick one for it"),
+  emoji: z.string().max(8).optional().describe("Only if the user asks for an emoji face instead of a body"),
   connectors: z.array(z.string()).optional().describe("Names of connected apps it may use, from listTeam"),
 }
 
@@ -80,7 +90,7 @@ export function teamTools(ctx: TurnContext): Record<string, Tool> {
         ...botFields,
         worksOnMac: z.boolean().optional().describe("Work on the person's linked Mac instead of the cloud computer"),
       }),
-      execute: async ({ name, job, instructions, color, emoji, connectors, worksOnMac }) => {
+      execute: async ({ name, job, instructions, color, look, emoji, connectors, worksOnMac }) => {
         const team = await teamOf(ctx.userId)
         if (team.some((b) => norm(b.name) === norm(name))) return `There's already a bot called ${name}. Pick another name or update that one.`
         let deviceId: string | null = null
@@ -95,7 +105,7 @@ export function teamTools(ctx: TurnContext): Record<string, Tool> {
           job: job.trim(),
           instructions,
           color,
-          avatar: emoji,
+          avatar: look ?? emoji,
           runsOn: worksOnMac ? "device" : "cloud",
           deviceId,
           serverIds: apps.ids,
@@ -119,7 +129,7 @@ export function teamTools(ctx: TurnContext): Record<string, Tool> {
         ...botFields,
         status: z.enum(["active", "paused"]).optional(),
       }),
-      execute: async ({ name, newName, job, instructions, color, emoji, connectors, status }) => {
+      execute: async ({ name, newName, job, instructions, color, look, emoji, connectors, status }) => {
         const team = await teamOf(ctx.userId)
         const bot = team.find((b) => norm(b.name) === norm(name))
         if (!bot) return `There's no bot called ${name}.`
@@ -132,7 +142,7 @@ export function teamTools(ctx: TurnContext): Record<string, Tool> {
             ...(job ? { job: job.trim() } : {}),
             ...(instructions !== undefined ? { instructions } : {}),
             ...(color ? { color } : {}),
-            ...(emoji !== undefined ? { avatar: emoji } : {}),
+            ...(look !== undefined || emoji !== undefined ? { avatar: look ?? emoji } : {}),
             ...(status ? { status } : {}),
           })
           .where(eq(bots.id, bot.id))

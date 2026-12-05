@@ -3,7 +3,7 @@ import type { ComponentProps } from "react"
 import { cn } from "@/lib/utils"
 
 const field =
-  "w-full rounded-lg border border-line bg-panel px-3 text-[13px] text-fg placeholder:text-faint outline-none transition-colors focus:border-accent focus:ring-3 focus:ring-accent/15 disabled:opacity-60"
+  "w-full rounded-lg border border-transparent bg-inset px-3 text-[13px] text-fg placeholder:text-faint outline-none transition-[border-color,box-shadow] duration-[120ms] hover:border-line focus:border-accent focus:ring-3 focus:ring-accent/15 disabled:opacity-60"
 
 export function Input({ className, ...props }: ComponentProps<"input">) {
   return <input className={cn(field, "h-9", className)} {...props} />
@@ -14,7 +14,7 @@ export function Textarea({ className, ...props }: ComponentProps<"textarea">) {
 }
 
 export function Label({ className, ...props }: ComponentProps<"label">) {
-  return <label className={cn("mb-1.5 block text-[12.5px] font-medium text-fg", className)} {...props} />
+  return <label className={cn("mb-1.5 block text-[13px] font-medium text-fg", className)} {...props} />
 }
 
 export function Hint({ className, ...props }: ComponentProps<"p">) {

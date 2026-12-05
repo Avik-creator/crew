@@ -1,17 +1,26 @@
 @import "tailwindcss";
+@import "@fontsource-variable/geist";
+@import "@fontsource-variable/geist-mono";
 @source "../../../node_modules/streamdown/dist/*.js";
 
 @custom-variant dark (&:where(.dark, .dark *));
 
-/* Design tokens. Neutral, quiet surfaces; color comes from the bots. */
+/* Design tokens. Calm, dark-first surfaces; hierarchy comes from three ink
+   strengths, color comes from the bots, and only floating things cast shadows. */
 @theme {
-  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", system-ui, sans-serif;
-  --font-mono: "SF Mono", ui-monospace, "JetBrains Mono", Menlo, monospace;
+  --font-sans: "Geist Variable", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  --font-mono: "Geist Mono Variable", "SF Mono", ui-monospace, Menlo, monospace;
+  --font-weight-normal: 415;
 
   --color-bg: var(--bg);
   --color-panel: var(--panel);
   --color-raised: var(--raised);
   --color-hover: var(--hover);
+  --color-card: var(--card);
+  --color-inset: var(--inset);
+  --color-control: var(--control);
+  --color-menu: var(--menu);
+  --color-composer: var(--composer);
   --color-line: var(--line);
   --color-line-strong: var(--line-strong);
   --color-fg: var(--fg);
@@ -31,26 +40,48 @@
 
   /* shadcn names Streamdown's own controls use (code and table headers,
      menus, full-screen views), pointed at our tokens */
-  --color-background: var(--panel);
+  --color-background: var(--card);
   --color-foreground: var(--fg);
   --color-border: var(--line);
   --color-muted-foreground: var(--muted);
   --color-primary: var(--accent);
   --color-primary-foreground: var(--accent-fg);
 
+  /* Radius scale: md menu rows, lg fields, xl cards and rows, 2xl dialogs,
+     4xl message bubbles; buttons and pills are full */
+  --radius-md: 6px;
+  --radius-lg: 8px;
   --radius-xl: 12px;
-  --shadow-pop: 0 10px 28px -8px rgb(0 0 0 / 0.22), 0 0 0 0.5px var(--line-strong);
+  --radius-2xl: 14px;
+  --radius-4xl: 18px;
+
+  --shadow-pop: var(--shadow-float-value);
+  --shadow-float: var(--shadow-float-value);
+  --shadow-composer: 0 2px 8px -1px rgb(0 0 0 / 0.05), 0 1px 2px rgb(0 0 0 / 0.03), 0 0 0 1px var(--composer-ring);
+
+  --ease-out-soft: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-panel: cubic-bezier(0.22, 1, 0.36, 1);
 
   --animate-pulse-soft: pulse-soft 1.6s ease-in-out infinite;
   --animate-typing: typing 1.2s ease-in-out infinite;
-  --animate-fade-in: fade-in 140ms ease-out;
-  --animate-pop-in: pop-in 280ms cubic-bezier(0.2, 0, 0, 1);
+  --animate-fade-in: fade-in 200ms ease-out;
+  --animate-pop-in: pop-in 180ms cubic-bezier(0.16, 1, 0.3, 1);
+  --animate-menu-in: menu-in 100ms cubic-bezier(0.16, 1, 0.3, 1);
+  --animate-msg-in: msg-in 180ms cubic-bezier(0.16, 1, 0.3, 1);
   @keyframes fade-in {
     from { opacity: 0; }
   }
   /* Only the rise: centering is the element's own translate, which this adds to */
   @keyframes pop-in {
-    from { opacity: 0; transform: translateY(8px) scale(0.98); }
+    from { opacity: 0; transform: translateY(4px) scale(0.98); }
+    to { opacity: 1; transform: none; }
+  }
+  @keyframes menu-in {
+    from { opacity: 0.4; transform: scale(0.96); }
+    to { opacity: 1; transform: none; }
+  }
+  @keyframes msg-in {
+    from { opacity: 0; transform: translateY(4px); }
     to { opacity: 1; transform: none; }
   }
   @keyframes pulse-soft {
@@ -62,57 +93,74 @@
   }
 }
 
-/* Colors after Rakazo's tokens (github.com/elie222/rakazo, Apache-2.0,
-   packages/ui-tokens): near-black or white surfaces, text as one color at a
-   few strengths, and blue kept for links, unread and focus. */
+/* Daylight. Near-white surfaces, ink at three strengths, blue kept for
+   links, unread and focus. */
 :root {
-  --bg: #ffffff;
-  --panel: #ffffff;
+  --bg: #fcfcfc;
+  --panel: #f5f5f5;
   --sidebar: #f5f5f5;
-  --raised: #f2f2f2;
-  --hover: #1c1c1c0f;
+  --raised: #e4e4e4;
+  --hover: #1c1c1c0d;
+  --card: #efefef;
+  --inset: #e9e9e9;
+  --control: #e3e3e3;
+  --menu: #ffffff;
+  --composer: #ffffff;
+  --composer-ring: #1c1c1c1f;
   --line: #1c1c1c1f;
   --line-strong: #1c1c1c3d;
   --fg: #1c1c1c;
   --muted: #1c1c1cad;
-  --faint: #1c1c1c8f;
-  --accent: #0b6dd3;
+  --faint: #1c1c1ca6;
+  --accent: #126fd4;
   --accent-fg: #ffffff;
-  --accent-soft: #0b6dd31a;
-  --bubble: #1c1c1c;
+  --accent-soft: #126fd41a;
+  --bubble: #126fd4;
   --bubble-fg: #ffffff;
-  --working: #10ab61;
+  --working: #007a44;
   --danger: #cd2834;
-  --warn: #aa6300;
-  --ok: #00854a;
+  --warn: #9c5b00;
+  --ok: #007a44;
+  --shadow-float-value: 0 4px 12px -1px rgb(28 28 28 / 0.08), 0 2px 4px -2px rgb(28 28 28 / 0.06), 0 0 0 1px #1c1c1c14;
   color-scheme: light;
 }
 
+/* Midnight */
 .dark {
-  --bg: #0a0a0a;
-  --panel: #161616;
-  --sidebar: #0a0a0a;
-  --raised: #232323;
-  --hover: #f5f5f514;
-  --line: #f5f5f51a;
-  --line-strong: #f5f5f538;
+  --bg: #121212;
+  --panel: #0e0e0e;
+  --sidebar: #0e0e0e;
+  --raised: #202020;
+  --hover: #f5f5f512;
+  --card: #1f1f1f;
+  --inset: #1b1b1b;
+  --control: #282828;
+  --menu: #1f1f1f;
+  --composer: #1f1f1f;
+  --composer-ring: #2a2a2a;
+  --line: #f5f5f514;
+  --line-strong: #383838;
   --fg: #f5f5f5;
   --muted: #f5f5f5a8;
-  --faint: #f5f5f58a;
-  --accent: #4d9bff;
+  --faint: #f5f5f591;
+  --accent: #1084fe;
   --accent-fg: #ffffff;
-  --accent-soft: #4d9bff26;
-  --bubble: #3e3e3e;
-  --bubble-fg: #f5f5f5;
-  --working: #0e9f5a;
-  --danger: #ff6463;
-  --warn: #e28600;
-  --ok: #00ba69;
+  --accent-soft: #1084fe26;
+  --bubble: #1084fe;
+  --bubble-fg: #ffffff;
+  --working: #38d591;
+  --danger: #ff5667;
+  --warn: #ff9800;
+  --ok: #38d591;
+  --shadow-float-value: 0 8px 24px -6px rgb(0 0 0 / 0.5), 0 0 0 1px #2a2a2a;
   color-scheme: dark;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .animate-pop-in,
+  .animate-menu-in,
+  .animate-msg-in,
+  .animate-fade-in,
   .animate-pulse-soft,
   .animate-typing,
   [data-sd-animate] { animation: none; }
@@ -130,9 +178,12 @@ body {
   background: var(--bg);
   color: var(--fg);
   font-family: var(--font-sans);
-  font-size: 13.5px;
-  line-height: 1.5;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 415;
+  letter-spacing: 0.006em;
   -webkit-font-smoothing: antialiased;
+  font-feature-settings: "ss01";
   user-select: none;
 }
 
@@ -204,7 +255,7 @@ textarea:focus-visible,
 .prose-chat h1,
 .prose-chat h2,
 .prose-chat h3 {
-  font-weight: 650;
+  font-weight: 600;
   line-height: 1.25;
 }
 .prose-chat h1 { font-size: 1.35em; }
@@ -234,31 +285,23 @@ textarea:focus-visible,
   border-radius: 0.35em;
 }
 
-/* Your own bubbles are dark in both themes; code inside follows */
+/* Rich content stays inside a bot's bubble, one step deeper than it */
+.bubble-bot {
+  --color-background: var(--inset);
+  --color-muted: var(--inset);
+}
+.bubble-bot code:not(pre code) {
+  background: var(--inset);
+  border-color: transparent;
+}
+
+/* Your own bubbles are the accent in both themes; code inside follows */
 .bubble-mine code:not(pre code) {
   background: color-mix(in srgb, var(--bubble-fg) 14%, transparent);
 }
 /* Your own line breaks stay as typed; markdown would join them into one line */
 .bubble-mine p {
   white-space: pre-wrap;
-}
-
-/* Bot faces: eyes ease toward the pointer and blink now and then */
-.face-eyes {
-  transition: transform 140ms cubic-bezier(0.2, 0, 0, 1);
-}
-.face-blink {
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: face-blink 5s infinite;
-}
-@keyframes face-blink {
-  0%, 94%, 100% { transform: scaleY(1); }
-  96% { transform: scaleY(0.12); }
-}
-@media (prefers-reduced-motion: reduce) {
-  .face-eyes { transition: none; }
-  .face-blink { animation: none; }
 }
 
 /* Mention chips inside your own bubble, which is dark in both themes */

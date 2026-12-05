@@ -3,6 +3,8 @@
 export type AppEvent =
   // cleared: its messages are gone, so the app drops what it has of them
   | { type: "thread.updated"; threadId: string; cleared?: boolean }
+  // Deleted: the app drops it and leaves it if it's open
+  | { type: "thread.removed"; threadId: string }
   // Bots or groups were added, changed or removed (e.g. by the chief)
   | { type: "team.updated" }
   // Also sent when a saved message changes, e.g. a reply that continues after an approval

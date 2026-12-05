@@ -31,6 +31,7 @@ export const keys = {
   me: ["me"] as const,
   bots: ["bots"] as const,
   threads: ["threads"] as const,
+  archived: ["archived"] as const,
   messages: (threadId: string) => ["messages", threadId] as const,
   connectors: ["connectors"] as const,
   tools: (serverId: string) => ["tools", serverId] as const,
@@ -45,6 +46,15 @@ export const keys = {
 
 export const useMe = () => useQuery({ queryKey: keys.me, queryFn: () => api<Me>("/me") })
 export const useBots = () => useQuery({ queryKey: keys.bots, queryFn: () => api<Bot[]>("/bots") })
+// Archived bots and chats, fetched together for the Archived page
+export const useArchived = () =>
+  useQuery({
+    queryKey: keys.archived,
+    queryFn: async () => {
+      const [bots, threads] = await Promise.all([api<Bot[]>("/bots?archived=true"), api<Thread[]>("/threads?archived=true")])
+      return { bots, threads }
+    },
+  })
 export const useThreads = () => useQuery({ queryKey: keys.threads, queryFn: () => api<Thread[]>("/threads") })
 
 // A chat loads its newest 100 messages, then older pages on request. The

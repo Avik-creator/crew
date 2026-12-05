@@ -75,6 +75,7 @@ export const threadRoutes = new Hono<AppEnv>()
       await tx.insert(threadMembers).values(botIds.map((botId) => ({ threadId: t!.id, botId })))
       return t!
     })
+    publish(user.id, { type: "thread.updated", threadId: thread.id })
     return c.json({ ...thread, botIds, unread: false, working: [], activeRuns: [] }, 201)
   })
   .get("/:id", async (c) => {
@@ -103,7 +104,13 @@ export const threadRoutes = new Hono<AppEnv>()
     const user = c.get("user")
     const thread = await ownThread(user.id, c.req.param("id"))
     if (thread.kind === "direct") badRequest("Delete the bot to remove its chat, or clear it instead.")
+    const live = await db
+      .select({ id: runs.id })
+      .from(runs)
+      .where(and(eq(runs.threadId, thread.id), inArray(runs.status, ["queued", "running"])))
+    await Promise.all(live.map((r) => runner.cancel(r.id).catch(() => {})))
     await db.delete(threads).where(eq(threads.id, thread.id))
+    publish(user.id, { type: "thread.removed", threadId: thread.id })
     return c.body(null, 204)
   })
   .post("/:id/clear", async (c) => {
@@ -118,6 +125,17 @@ export const threadRoutes = new Hono<AppEnv>()
     const user = c.get("user")
     const thread = await ownThread(user.id, c.req.param("id"))
     await db.update(threads).set({ lastReadAt: new Date() }).where(eq(threads.id, thread.id))
+    return c.body(null, 204)
+  })
+  // Brings the unread dot back, for coming back to it later
+  .post("/:id/unread", async (c) => {
+    const user = c.get("user")
+    const thread = await ownThread(user.id, c.req.param("id"))
+    await db
+      .update(threads)
+      .set({ lastReadAt: new Date(thread.lastMessageAt.getTime() - 1) })
+      .where(eq(threads.id, thread.id))
+    publish(user.id, { type: "thread.updated", threadId: thread.id })
     return c.body(null, 204)
   })
   .get("/:id/messages", async (c) => {

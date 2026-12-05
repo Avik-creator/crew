@@ -35,7 +35,7 @@ export function ConnectorIcon({ icon, size = "md" }: { icon: string; size?: "sm"
   }
   const Icon = icon === "folder" || icon === "filesystem" ? Folder : icon === "database" || icon === "postgres" ? Database : icon === "terminal" ? Terminal : Plug
   return (
-    <span className={cn("grid shrink-0 place-items-center border border-line bg-raised text-muted", box)}>
+    <span className={cn("grid shrink-0 place-items-center bg-control text-muted", box)}>
       <Icon />
     </span>
   )

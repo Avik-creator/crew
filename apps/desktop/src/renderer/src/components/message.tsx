@@ -78,11 +78,11 @@ function Reasoning({ text, streaming }: { text: string; streaming?: boolean }) {
   const [open, setOpen] = useState(false)
   return (
     <div className="my-0.5">
-      <button onClick={() => setOpen(!open)} aria-expanded={open} className="flex items-center gap-1.5 text-[12.5px] text-faint hover:text-muted">
+      <button onClick={() => setOpen(!open)} aria-expanded={open} className="flex items-center gap-1.5 text-[12px] text-faint hover:text-muted">
         <span className={cn(streaming && "animate-pulse-soft")}>{streaming ? "Thinking…" : "Thought it through"}</span>
         <ChevronRight className={cn("size-3 transition-transform", open && "rotate-90")} />
       </button>
-      {open ? <p className="selectable mt-1 ml-1 whitespace-pre-wrap border-l-2 border-line pl-3 text-[12.5px] text-muted">{text}</p> : null}
+      {open ? <p className="selectable mt-1 ml-1 whitespace-pre-wrap border-l-2 border-line pl-3 text-[12px] text-muted">{text}</p> : null}
     </div>
   )
 }
@@ -91,7 +91,7 @@ function Reasoning({ text, streaming }: { text: string; streaming?: boolean }) {
 export function TypingDots({ className, bare }: { className?: string; bare?: boolean }) {
   return (
     <span
-      className={cn("inline-flex items-center gap-1", bare ? "px-1 py-2" : "rounded-[20px] bg-raised px-[18px] py-[15px]", className)}
+      className={cn("inline-flex items-center gap-1", bare ? "px-1 py-2" : "rounded-4xl bg-card px-4 py-4", className)}
       role="status"
       aria-label={bare ? "Working" : "Typing"}
     >
@@ -106,7 +106,7 @@ function SystemNote({ text, scheduleName }: { text: string; scheduleName?: strin
   if (scheduleName) {
     return (
       <div className="my-4 flex justify-center">
-        <div className="max-w-lg rounded-2xl border border-line px-3.5 py-2.5 text-[12.5px]">
+        <div className="max-w-lg rounded-2xl bg-card px-3.5 py-2.5 text-[12px]">
           <p className="flex items-center gap-1.5 font-medium text-muted">
             <CalendarClock className="size-3.5" /> Scheduled · {scheduleName}
           </p>
@@ -149,16 +149,16 @@ export const Message = memo(function Message({ author, parts, metadata, createdA
 
   return (
     <>
-      {showStamp && createdAt ? <h3 className="my-3 select-none text-center text-[12px] font-normal text-muted">{chatStamp(createdAt)}</h3> : null}
-      <div className={cn("mt-2 flex", mine ? "justify-end" : "justify-start")}>
+      {showStamp && createdAt ? <h3 className="mb-2 mt-5 select-none text-center text-[12px] font-medium text-faint">{chatStamp(createdAt)}</h3> : null}
+      <div className={cn("flex", grouped ? "mt-1" : "mt-4", mine ? "justify-end" : "justify-start")}>
         <div
           className={cn(
             "flex min-w-0 flex-col gap-1",
-            mine ? "max-w-[min(84%,calc(100%-8rem),39rem)] items-end" : "max-w-[min(100%,44rem)] items-start",
+            mine ? "max-w-[min(80%,35rem)] items-end" : "max-w-[min(100%,44rem)] items-start",
           )}
         >
           {named ? (
-            <div className="mb-1 flex items-center gap-2 text-[13px] tracking-tight">
+            <div className="mb-0.5 flex items-center gap-2 ps-1 text-[13px]">
               <BotAvatar bot={bot} size="sm" working={streaming} />
               <span className={cn("font-semibold", colorOf(bot).fg)}>{bot?.name ?? "Bot"}</span>
               {addressedTo ? (
@@ -169,19 +169,20 @@ export const Message = memo(function Message({ author, parts, metadata, createdA
               ) : null}
             </div>
           ) : null}
-          {busy ? <TypingDots bare /> : null}
+          {busy ? <TypingDots /> : null}
           <div className={cn("selectable flex w-full flex-col gap-1", mine ? "items-end" : "items-start")}>
             {segments.map((s, i) => {
               switch (s.kind) {
                 case "text":
                   return (
-                    // Your own words sit in a bubble; a bot's reply is plain text on
-                    // the chat background, capped to a comfortable line length
+                    // Both sides speak in bubbles: yours in the accent, a bot's in the
+                    // card tint. Joined messages tuck the corner toward the speaker.
                     <div
                       key={i}
                       className={cn(
-                        "prose-chat",
-                        mine ? "bubble-mine max-w-full rounded-[20px] bg-bubble px-[18px] py-3 text-bubble-fg" : "max-w-[min(100%,70ch)] py-1 text-fg",
+                        "prose-chat max-w-full rounded-4xl px-3.5 py-2",
+                        mine ? "bubble-mine bg-bubble text-bubble-fg" : "bubble-bot bg-card text-fg",
+                        grouped && i === 0 && (mine ? "rounded-tr-md" : "rounded-tl-md"),
                       )}
                     >
                       <Markdown text={s.text} streaming={streaming && s.index === lastText} />
@@ -190,7 +191,7 @@ export const Message = memo(function Message({ author, parts, metadata, createdA
                 case "reasoning":
                   return <Reasoning key={i} text={s.text} streaming={streaming && s.index === lastText} />
                 case "image":
-                  return <img key={i} src={s.url} alt="" className="max-h-72 rounded-[20px] border border-line" />
+                  return <img key={i} src={s.url} alt="" className="max-h-72 rounded-4xl" />
                 case "tools":
                   return <ActivityGroup key={i} parts={s.parts} live={streaming} working={workingSteps && s === lastSeg} />
                 case "event":

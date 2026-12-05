@@ -229,7 +229,7 @@ export function Composer({
       {menu ? <MentionMenu state={menu} memberIds={memberIds} id={menuId} /> : null}
       <div
         className={cn(
-          "rounded-[26px] border border-line bg-bg transition-colors focus-within:border-line-strong dark:bg-raised",
+          "rounded-[22px] bg-composer shadow-composer transition-shadow duration-[120ms] focus-within:shadow-[0_2px_8px_-1px_rgb(0_0_0/0.05),0_0_0_1px_var(--line-strong)]",
           disabled && "opacity-60",
         )}
         onDragOver={(e) => e.preventDefault()}
@@ -242,7 +242,7 @@ export function Composer({
           <div className="flex flex-wrap gap-2 px-3 pt-3">
             {images.map((img, i) => (
               <div key={i} className="group relative">
-                <img src={img.preview} alt={`Attached image ${i + 1}`} className="size-14 rounded-xl border border-line object-cover" />
+                <img src={img.preview} alt={`Attached image ${i + 1}`} className="size-14 rounded-xl object-cover" />
                 <button
                   onClick={() => setImages(images.filter((_, j) => j !== i))}
                   className="absolute -right-1.5 -top-1.5 grid size-5 place-items-center rounded-full bg-fg text-bg opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
@@ -254,15 +254,15 @@ export function Composer({
             ))}
           </div>
         ) : null}
-        <div className="flex items-end gap-2 py-[9px] ps-3 pe-2.5">
+        <div className="flex items-end gap-1.5 py-[7px] ps-2 pe-2">
           <Tip label="Add images" side="top">
             <button
               onClick={() => fileRef.current?.click()}
               disabled={disabled || images.length >= MAX_IMAGES}
-              className="grid size-8 shrink-0 place-items-center rounded-full border border-line bg-raised text-muted transition-colors hover:bg-hover hover:text-fg disabled:opacity-40"
+              className="grid size-8 shrink-0 place-items-center rounded-full text-muted transition-colors duration-[120ms] hover:bg-hover hover:text-fg disabled:opacity-40"
               aria-label="Add images"
             >
-              <Plus className="size-4" strokeWidth={2} />
+              <Plus className="size-[18px]" strokeWidth={1.9} />
             </button>
           </Tip>
           <input
@@ -282,7 +282,7 @@ export function Composer({
               <button
                 onClick={startMention}
                 disabled={disabled}
-                className="grid size-8 shrink-0 place-items-center rounded-full text-muted transition-colors hover:bg-hover hover:text-fg disabled:opacity-40"
+                className="grid size-8 shrink-0 place-items-center rounded-full text-muted transition-colors duration-[120ms] hover:bg-hover hover:text-fg disabled:opacity-40"
                 aria-label="Mention a bot"
               >
                 <AtSign className="size-4" />
@@ -294,7 +294,7 @@ export function Composer({
             <Tip label="Stop" side="top">
               <button
                 onClick={onStop}
-                className="grid size-8 shrink-0 place-items-center rounded-full border border-line bg-raised text-fg/80 shadow-sm transition-colors hover:bg-hover"
+                className="grid size-8 shrink-0 place-items-center rounded-full bg-control text-fg transition-[background-color,transform] duration-[120ms] hover:bg-raised active:scale-[0.96]"
                 aria-label="Stop"
               >
                 <Square className="size-[11px] fill-current" />
@@ -304,7 +304,7 @@ export function Composer({
           <button
             onClick={() => void send()}
             disabled={!canSend}
-            className="grid size-8 shrink-0 place-items-center rounded-full bg-fg text-bg transition-[opacity,transform] hover:opacity-85 active:scale-95 disabled:bg-fg/13 disabled:text-fg/30"
+            className="grid size-8 shrink-0 place-items-center rounded-full bg-accent text-accent-fg transition-[background-color,color,transform] duration-[120ms] hover:bg-accent/88 active:scale-[0.96] active:duration-[50ms] disabled:bg-control disabled:text-faint motion-reduce:active:scale-100"
             aria-label="Send"
           >
             <ArrowUp className="size-4" strokeWidth={2.2} />

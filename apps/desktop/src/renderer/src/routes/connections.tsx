@@ -5,7 +5,7 @@ import { toast } from "sonner"
 
 import { ConnectorIcon } from "@/components/connector-icon"
 import { Button } from "@/components/ui/button"
-import { Dialog, DialogContent } from "@/components/ui/dialog"
+import { confirmAction, Dialog, DialogContent } from "@/components/ui/dialog"
 import { Field, Input } from "@/components/ui/input"
 import { Badge, PageHeader, Section, Switch } from "@/components/ui/misc"
 import { Select } from "@/components/ui/select"
@@ -45,7 +45,7 @@ function ConnectorCard({ c, onTools, onSecrets }: { c: Connector; onTools: () =>
   }
 
   return (
-    <div className="flex flex-col rounded-xl border border-line bg-panel p-4">
+    <div className="flex flex-col rounded-xl bg-card p-4">
       <div className="flex items-start gap-3">
         <ConnectorIcon icon={c.icon} size="lg" />
         <div className="min-w-0 flex-1">
@@ -53,10 +53,10 @@ function ConnectorCard({ c, onTools, onSecrets }: { c: Connector; onTools: () =>
             <p className="truncate text-[14px] font-semibold">{c.name}</p>
             <StatusBadge c={c} />
           </div>
-          <p className="mt-0.5 line-clamp-2 text-[12.5px] text-muted">{c.description || c.url || [c.command, ...(c.args ?? [])].join(" ")}</p>
-          {c.connection?.accountLabel ? <p className="mt-1 text-[11.5px] text-faint">{c.connection.accountLabel}</p> : null}
-          {c.connection?.error ? <p className="mt-1 text-[11.5px] text-danger">{c.connection.error}</p> : null}
-          {c.needsSetup ? <p className="mt-1 text-[11.5px] text-warn">Add its OAuth app keys to the server's .env to enable it.</p> : null}
+          <p className="mt-0.5 line-clamp-2 text-[12px] text-muted">{c.description || c.url || [c.command, ...(c.args ?? [])].join(" ")}</p>
+          {c.connection?.accountLabel ? <p className="mt-1 text-[12px] text-faint">{c.connection.accountLabel}</p> : null}
+          {c.connection?.error ? <p className="mt-1 text-[12px] text-danger">{c.connection.error}</p> : null}
+          {c.needsSetup ? <p className="mt-1 text-[12px] text-warn">Add its OAuth app keys to the server's .env to enable it.</p> : null}
         </div>
       </div>
       <div className="mt-auto flex items-center gap-2 pt-4">
@@ -82,7 +82,7 @@ function ConnectorCard({ c, onTools, onSecrets }: { c: Connector; onTools: () =>
           </>
         )}
         {c.isCustom ? (
-          <Button size="sm" variant="danger-ghost" className="ml-auto" onClick={() => confirm(`Remove ${c.name}?`) && remove.mutate(undefined)}>
+          <Button size="sm" variant="danger-ghost" className="ml-auto" onClick={() => void confirmAction({ title: `Remove ${c.name}?`, body: "Bots lose access to it.", action: "Remove", danger: true }).then((ok) => ok && remove.mutate(undefined))}>
             Remove
           </Button>
         ) : null}
@@ -243,7 +243,7 @@ function AddServerDialog({ open, onOpenChange, templates }: { open: boolean; onO
         <div className="space-y-4">
           <div className="grid grid-cols-2 gap-1 rounded-lg bg-raised p-1">
             {(["http", "stdio"] as const).map((k) => (
-              <button key={k} onClick={() => setKind(k)} className={cn("rounded-md py-1.5 text-[12.5px] font-medium", kind === k ? "bg-panel shadow-sm" : "text-muted")}>
+              <button key={k} onClick={() => setKind(k)} className={cn("rounded-md py-1.5 text-[12px] font-medium", kind === k ? "bg-control text-fg" : "text-muted hover:text-fg")}>
                 {k === "http" ? "Remote (URL)" : "Local command"}
               </button>
             ))}
@@ -273,7 +273,7 @@ function AddServerDialog({ open, onOpenChange, templates }: { open: boolean; onO
               {templates.length ? (
                 <div className="flex flex-wrap gap-2">
                   {templates.map((t) => (
-                    <button key={t.slug} onClick={() => useTemplate(t)} className={cn("flex items-center gap-2 rounded-lg border py-1 pl-1 pr-3 text-[12.5px]", template === t.slug ? "border-accent bg-accent-soft/60" : "border-line hover:bg-hover")}>
+                    <button key={t.slug} onClick={() => useTemplate(t)} className={cn("flex items-center gap-2 rounded-full py-1 pl-1 pr-3 text-[12px] transition-colors duration-[120ms]", template === t.slug ? "bg-control font-medium text-fg ring-1 ring-line-strong" : "bg-card text-muted hover:bg-hover hover:text-fg")}>
                       <ConnectorIcon icon={t.icon} size="sm" /> {t.name}
                     </button>
                   ))}
@@ -370,7 +370,7 @@ function BrowseDialog({ open, onOpenChange, onSecrets }: { open: boolean; onOpen
                   {AUTH_LABEL[item.auth] ? <Badge>{AUTH_LABEL[item.auth]}</Badge> : null}
                 </div>
                 <p className="line-clamp-2 text-[12px] text-muted">{item.description || item.domain}</p>
-                <p className="mt-0.5 truncate text-[11px] text-faint">{item.url}</p>
+                <p className="mt-0.5 truncate text-[12px] text-faint">{item.url}</p>
               </div>
               <Button size="sm" variant="primary" loading={busy === item.id} disabled={!!busy && busy !== item.id} onClick={() => void add(item)}>
                 Add
@@ -400,6 +400,7 @@ export function ConnectionsRoute() {
     <div className="h-full overflow-y-auto">
       <PageHeader
         title="Connections"
+        className="max-w-4xl"
         description="Apps your bots can use. Pick which bots get which apps when you edit a bot."
         actions={
           <>
@@ -424,7 +425,7 @@ export function ConnectionsRoute() {
               ))}
             </div>
           ) : (
-            <button onClick={() => setAdding(true)} className="w-full rounded-xl border border-dashed border-line-strong py-8 text-[13px] text-muted hover:bg-hover">
+            <button onClick={() => setAdding(true)} className="w-full rounded-xl bg-card/60 py-8 text-[13px] text-muted transition-colors duration-[120ms] hover:bg-card hover:text-fg">
               Add any MCP server by URL or command
             </button>
           )}

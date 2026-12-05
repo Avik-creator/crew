@@ -71,9 +71,9 @@ export function GroupDialog({ open, onOpenChange, group }: { open: boolean; onOp
             <Textarea rows={2} value={goal} maxLength={500} placeholder="Ship the v1 landing page by Friday" onChange={(e) => setGoal(e.target.value)} />
           </Field>
           <div>
-            <p className="mb-1.5 text-[12.5px] font-medium">Members · {botIds.length} picked</p>
+            <p className="mb-1.5 text-[12px] font-medium">Members · {botIds.length} picked</p>
             {active.length < 2 ? (
-              <p className="text-[12.5px] text-muted">You need at least two bots for a group.</p>
+              <p className="text-[12px] text-muted">You need at least two bots for a group.</p>
             ) : (
               <div className="grid grid-cols-2 gap-2">
                 {active.map((b) => {
@@ -84,14 +84,14 @@ export function GroupDialog({ open, onOpenChange, group }: { open: boolean; onOp
                       type="button"
                       onClick={() => setBotIds(on ? botIds.filter((x) => x !== b.id) : botIds.length >= 6 ? botIds : [...botIds, b.id])}
                       className={cn(
-                        "flex items-center gap-2.5 rounded-lg border p-2 text-left transition-colors",
-                        on ? "border-accent bg-accent-soft/60" : "border-line hover:bg-hover",
+                        "flex items-center gap-2.5 rounded-xl p-2 text-left transition-colors duration-[120ms]",
+                        on ? "bg-control ring-1 ring-accent/60" : "bg-card hover:bg-hover",
                       )}
                     >
                       <BotAvatar bot={b} size="sm" />
                       <span className="min-w-0 flex-1">
                         <span className="block truncate text-[13px] font-medium">{b.name}</span>
-                        <span className="block truncate text-[11.5px] text-muted">{b.job}</span>
+                        <span className="block truncate text-[12px] text-muted">{b.job}</span>
                       </span>
                       {on ? <Check className="size-4 text-accent" /> : null}
                     </button>

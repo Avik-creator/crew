@@ -3,6 +3,7 @@ import { Send, Unplug } from "lucide-react"
 import { useState } from "react"
 import { toast } from "sonner"
 
+import { confirmAction } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Badge } from "@/components/ui/misc"
@@ -44,8 +45,8 @@ export function TelegramSettings() {
 
   if (!t) {
     return (
-      <div className="space-y-3 rounded-xl border border-line bg-panel p-4">
-        <p className="text-[12.5px] text-muted">
+      <div className="space-y-3 rounded-xl bg-card p-4">
+        <p className="text-[12px] text-muted">
           Message your bots from your phone and allow or deny their requests with a tap. In Telegram, message @BotFather, send /newbot, and paste the token it gives you here.
         </p>
         <div className="flex gap-2">
@@ -72,20 +73,20 @@ export function TelegramSettings() {
   }
 
   return (
-    <div className="space-y-3 rounded-xl border border-line bg-panel p-4">
+    <div className="space-y-3 rounded-xl bg-card p-4">
       <div className="flex items-center gap-2">
         <p className="text-[13px] font-medium">{t.botUsername ? `@${t.botUsername}` : "Telegram bot"}</p>
         {t.status === "active" ? <Badge tone="ok">Linked{t.chatLabel ? ` to ${t.chatLabel}` : ""}</Badge> : null}
         {t.status === "linking" ? <Badge tone="warn">Waiting for you in Telegram</Badge> : null}
         {t.status === "error" ? <Badge tone="danger">Problem</Badge> : null}
-        <Button size="sm" variant="ghost" className="ml-auto" loading={remove.isPending} onClick={() => confirm("Disconnect Telegram?") && remove.mutate(undefined)}>
+        <Button size="sm" variant="ghost" className="ml-auto" loading={remove.isPending} onClick={() => void confirmAction({ title: "Disconnect Telegram?", action: "Disconnect", danger: true }).then((ok) => ok && remove.mutate(undefined))}>
           <Unplug /> Disconnect
         </Button>
       </div>
       {t.error ? <p className="text-[12px] text-danger">{t.error}</p> : null}
       {t.linkCode ? (
         <div className="flex items-center gap-3">
-          <p className="min-w-0 flex-1 text-[12.5px] text-muted">
+          <p className="min-w-0 flex-1 text-[12px] text-muted">
             Open the bot and press Start, or send it <span className="font-mono text-fg">/start {t.linkCode}</span>
           </p>
           <Button size="sm" variant="primary" onClick={() => openLink(t.botUsername, t.linkCode)}>
@@ -94,7 +95,7 @@ export function TelegramSettings() {
         </div>
       ) : (
         <div className="flex items-center justify-between gap-6">
-          <p className="text-[12.5px] text-muted">Who answers when you don't @mention a bot</p>
+          <p className="text-[12px] text-muted">Who answers when you don't @mention a bot</p>
           <Select
             className="w-48"
             value={t.botId ?? CHIEF}

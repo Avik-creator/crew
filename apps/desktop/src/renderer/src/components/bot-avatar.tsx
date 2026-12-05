@@ -1,7 +1,11 @@
-import { useEffect, useRef } from "react"
+import { DONE_TURN_S, type AvatarState } from "open-bot-avatar"
+import { mountAvatar, trackPointer, type MountedAvatar } from "open-bot-avatar/dom"
+import { memo, useEffect, useRef, useState } from "react"
 
 import type { Bot, BotColor } from "@/lib/types"
 import { cn } from "@/lib/utils"
+
+import { bodyFor, isBodyId } from "./avatar-bodies"
 
 export const BOT_COLORS: Record<BotColor, { bg: string; fg: string; ring: string; hex: string }> = {
   violet: { bg: "bg-violet-500/15", fg: "text-violet-500 dark:text-violet-400", ring: "ring-violet-500/50", hex: "#8b5cf6" },
@@ -27,112 +31,99 @@ const SIZES = {
 
 const EMOJI = { "2xs": "text-[8px]", xs: "text-[11px]", sm: "text-[13px]", md: "text-[17px]", lg: "text-[21px]", xl: "text-[34px]" } as const
 
-// Small stable number from the name, so each bot keeps the same look
-const seed = (name: string) => [...name].reduce((n, c) => (n * 31 + c.charCodeAt(0)) >>> 0, 7)
-
-// Every face on screen looks toward the pointer. One listener for the whole
-// window, one read per face per frame, and no React renders: the eyes are
-// moved straight on the DOM.
-const faces = new Set<SVGGElement>()
-let pointer: { x: number; y: number } | null = null
-let frame = 0
-
-const REACH = 260 // px of pointer distance for a full glance
-const MAX_X = 1.7 // viewBox units the eyes may travel
-const MAX_Y = 1.3
-
-function look() {
-  frame = 0
-  for (const eyes of faces) {
-    const box = eyes.ownerSVGElement?.getBoundingClientRect()
-    if (!box?.width || !pointer) {
-      eyes.style.transform = ""
-      continue
+// One pointer listener for every live avatar on the page
+let pointerUsers = 0
+let stopPointer: (() => void) | null = null
+function usePointer(on: boolean) {
+  useEffect(() => {
+    if (!on) return
+    if (!pointerUsers++) stopPointer = trackPointer()
+    return () => {
+      if (!--pointerUsers) {
+        stopPointer?.()
+        stopPointer = null
+      }
     }
-    const dx = pointer.x - (box.left + box.width / 2)
-    const dy = pointer.y - (box.top + box.height / 2)
-    const d = Math.hypot(dx, dy) || 1
-    const pull = Math.min(1, d / REACH)
-    eyes.style.transform = `translate(${((dx / d) * MAX_X * pull).toFixed(2)}px, ${((dy / d) * MAX_Y * pull).toFixed(2)}px)`
-  }
+  }, [on])
 }
 
-const schedule = () => (frame ||= requestAnimationFrame(look))
-const onMove = (e: PointerEvent) => {
-  pointer = { x: e.clientX, y: e.clientY }
-  schedule()
-}
-const onLeave = () => {
-  pointer = null
-  schedule()
-}
-const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches
-
-function track(eyes: SVGGElement) {
-  if (reducedMotion()) return () => {}
-  if (!faces.size) {
-    window.addEventListener("pointermove", onMove, { passive: true })
-    document.documentElement.addEventListener("pointerleave", onLeave)
-    window.addEventListener("blur", onLeave)
-  }
-  faces.add(eyes)
-  schedule()
-  return () => {
-    faces.delete(eyes)
-    if (!faces.size) {
-      window.removeEventListener("pointermove", onMove)
-      document.documentElement.removeEventListener("pointerleave", onLeave)
-      window.removeEventListener("blur", onLeave)
+// After a run ends the bot celebrates once, then rests
+const CHEER_MS = DONE_TURN_S * 1000 + 300
+function useCheer(working: boolean) {
+  const [cheering, setCheering] = useState(false)
+  const was = useRef(working)
+  useEffect(() => {
+    if (was.current && !working) {
+      setCheering(true)
+      const t = setTimeout(() => setCheering(false), CHEER_MS)
+      was.current = working
+      return () => clearTimeout(t)
     }
-  }
+    was.current = working
+  }, [working])
+  return cheering
 }
 
-// A round face in the bot's color. The resting gaze and eye shape come from
-// the name, so bots with the same color still look different; the eyes follow
-// the pointer and blink now and then.
-function Face({ name }: { name: string }) {
-  const eyes = useRef<SVGGElement>(null)
-  useEffect(() => (eyes.current ? track(eyes.current) : undefined), [])
-  const s = seed(name)
-  const dx = ((s % 3) - 1) * 0.6
-  const dy = (((s >> 2) % 3) - 1) * 0.4
-  const tall = (s >> 4) % 2 === 0
-  const h = tall ? 4.4 : 3.6
-  const y = 9.6 + dy - h / 2 + 1.6
-  return (
-    <svg viewBox="0 0 24 24" className="size-full" aria-hidden>
-      <g ref={eyes} className="face-eyes">
-        <g className="face-blink" style={{ animationDelay: `${-(s % 5000)}ms`, animationDuration: `${4200 + (s % 2400)}ms` }}>
-          <rect x={8.1 + dx} y={y} width={2.3} height={h} rx={1.15} fill="rgb(0 0 0 / 0.72)" />
-          <rect x={13.6 + dx} y={y} width={2.3} height={h} rx={1.15} fill="rgb(0 0 0 / 0.72)" />
-        </g>
-      </g>
-    </svg>
-  )
-}
+type AvatarBot = Pick<Bot, "name" | "color" | "avatar"> & { id?: string }
+
+// The bot's body in its color, from open-bot-avatar. Lists draw a still
+// picture; a bot comes alive while it works, cheers when it's done, and big
+// avatars (headers, the bot panel) are always live and watch the pointer.
+const Body = memo(function Body({ bot, working, live }: { bot: AvatarBot; working: boolean; live: boolean }) {
+  const host = useRef<HTMLSpanElement>(null)
+  const mounted = useRef<MountedAvatar | null>(null)
+  const cheering = useCheer(working)
+  const animate = live || working || cheering
+  const state: AvatarState = working ? "working" : cheering ? "done" : "idle"
+  const definition = bodyFor({ id: bot.id ?? bot.name, avatar: bot.avatar })
+  const color = colorOf(bot).hex
+  usePointer(live)
+
+  useEffect(() => {
+    if (!host.current) return
+    mounted.current = mountAvatar(host.current, { definition, color, state, still: !animate, followPointer: live, reducedMotion: "system", label: "" })
+    return () => {
+      mounted.current?.destroy()
+      mounted.current = null
+    }
+    // Mounted once; later changes go through update()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  useEffect(() => {
+    mounted.current?.update({ definition, color, state, still: !animate, followPointer: live })
+  }, [definition, color, state, animate, live])
+
+  return <span ref={host} className="block size-full [&>*]:size-full" aria-hidden />
+})
 
 export function BotAvatar({
   bot,
   size = "md",
-  working,
+  working = false,
+  live,
   className,
 }: {
-  bot: Pick<Bot, "name" | "color" | "avatar"> | undefined
+  bot: AvatarBot | undefined
   size?: keyof typeof SIZES
   working?: boolean
+  // Always animated, not only while working (for the one big avatar on screen)
+  live?: boolean
   className?: string
 }) {
   const c = colorOf(bot)
-  const emoji = bot?.avatar
+  // Older bots and ones the assistant made may carry an emoji instead of a body
+  const emoji = bot?.avatar && !isBodyId(bot.avatar) ? bot.avatar : null
   return (
-    <span
-      className={cn("relative inline-grid shrink-0 place-items-center rounded-full", SIZES[size], emoji && c.bg, className)}
-      style={emoji ? undefined : { backgroundColor: c.hex }}
-      role="img"
-      aria-label={bot?.name ?? "Bot"}
-    >
-      {emoji ? <span className={cn("leading-none", EMOJI[size])}>{emoji}</span> : <Face name={bot?.name ?? "?"} />}
-      {working ? <span className={cn("absolute -inset-[3px] rounded-full ring-2 animate-pulse-soft", c.ring)} aria-hidden /> : null}
+    <span className={cn("relative inline-grid shrink-0 place-items-center", SIZES[size], emoji && cn("rounded-full", c.bg), className)} role="img" aria-label={bot?.name ?? "Bot"}>
+      {emoji ? (
+        <>
+          <span className={cn("leading-none", EMOJI[size])}>{emoji}</span>
+          {working ? <span className={cn("absolute -inset-[3px] rounded-full ring-2 animate-pulse-soft", c.ring)} aria-hidden /> : null}
+        </>
+      ) : bot ? (
+        <Body bot={bot} working={working} live={live ?? size === "xl"} />
+      ) : null}
     </span>
   )
 }
@@ -140,32 +131,26 @@ export function BotAvatar({
 export function AvatarStack({ bots, max = 3, size = "sm" }: { bots: (Bot | undefined)[]; max?: number; size?: "xs" | "sm" | "md" }) {
   const shown = bots.filter(Boolean).slice(0, max) as Bot[]
   return (
-    <span className="flex -space-x-1.5">
+    <span className="flex items-center -space-x-1">
       {shown.map((b) => (
-        <BotAvatar key={b.id} bot={b} size={size} className="ring-2 ring-bg" />
+        <BotAvatar key={b.id} bot={b} size={size} />
       ))}
-      {bots.length > max ? (
-        <span className="grid size-6 place-items-center rounded-full bg-raised text-[10px] font-medium text-muted ring-2 ring-bg">+{bots.length - max}</span>
-      ) : null}
+      {bots.length > max ? <span className="ms-1.5 text-[11px] font-medium text-muted">+{bots.length - max}</span> : null}
     </span>
   )
 }
 
-// Up to three faces packed into one avatar-sized circle, for group chats
+// Up to three bodies sharing one avatar-sized tile, for group chats
 export function GroupAvatar({ bots, size = "md", className }: { bots: (Bot | undefined)[]; size?: "sm" | "md" | "lg"; className?: string }) {
   const shown = bots.filter(Boolean).slice(0, 3) as Bot[]
   const box = { sm: "size-6", md: "size-8", lg: "size-10" }[size]
-  const slots = [
-    "left-0 top-0 w-[62%]",
-    "right-0 bottom-0 w-[62%]",
-    "left-[4%] bottom-0 w-[52%]",
-  ]
   if (shown.length < 2) return <BotAvatar bot={shown[0]} size={size} className={className} />
+  const slots = shown.length === 2 ? ["left-0 top-0 w-[64%]", "right-0 bottom-0 w-[64%]"] : ["left-[18%] top-0 w-[64%]", "left-0 bottom-0 w-[54%]", "right-0 bottom-0 w-[54%]"]
   return (
-    <span className={cn("relative inline-block shrink-0", box, className)} role="img" aria-label={shown.map((b) => b.name).join(", ")}>
+    <span className={cn("relative inline-block shrink-0 rounded-[30%] bg-control", box, className)} role="img" aria-label={shown.map((b) => b.name).join(", ")}>
       {shown.map((b, i) => (
-        <span key={b.id} className={cn("absolute aspect-square rounded-full ring-2 ring-bg", slots[i])} style={{ backgroundColor: colorOf(b).hex }}>
-          <Face name={b.name} />
+        <span key={b.id} className={cn("absolute aspect-square", slots[i])}>
+          <BotAvatar bot={b} size="md" className="size-full" />
         </span>
       ))}
     </span>

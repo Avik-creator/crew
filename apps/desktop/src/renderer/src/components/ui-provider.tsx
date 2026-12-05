@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from "react"
+import { useEffect, useMemo, useState, type ReactNode } from "react"
 
 import { UIContext, type UI } from "@/lib/ui"
 import type { Bot, Thread } from "@/lib/types"
@@ -18,6 +18,16 @@ export function UIProvider({ children }: { children: ReactNode }) {
       openPalette: () => setPalette(true),
     }),
     [],
+  )
+  // The app menu's New Bot, New Group and Search
+  useEffect(
+    () =>
+      window.crew.onMenu((command) => {
+        if (command === "new-bot") ui.editBot()
+        else if (command === "new-group") ui.editGroup()
+        else ui.openPalette()
+      }),
+    [ui],
   )
   return (
     <UIContext.Provider value={ui}>

@@ -5,6 +5,7 @@ import { app, BrowserWindow, globalShortcut, Menu, nativeImage, nativeTheme, she
 
 import { DeviceAgent } from "./device/agent"
 import { registerIpc } from "./ipc"
+import { setAppMenu } from "./menu"
 import { setupUpdater } from "./updater"
 
 let win: BrowserWindow | null = null
@@ -106,6 +107,7 @@ app.whenReady().then(() => {
   })
   const updater = setupUpdater(getWindow)
   registerIpc({ getWindow, agent, updater })
+  setAppMenu({ getWindow, createWindow, checkForUpdates: updater.check })
   createWindow()
   renderTray = createTray(agent)
   agent.start()

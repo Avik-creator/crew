@@ -68,13 +68,13 @@ export function MemoryRoute() {
         description="What your bots remember between conversations. Shared facts are known to every bot."
         actions={<Button size="sm" onClick={() => setEditing({ open: true })}><Plus /> Add</Button>}
       />
-      <div className="mx-auto max-w-3xl px-8 py-5">
+      <div className="mx-auto max-w-[44rem] px-8 py-5">
         <div className="mb-4 flex flex-wrap gap-1.5">
           {[{ id: "all", label: "All" }, { id: "shared", label: "Shared" }, ...(bots.data ?? []).map((b) => ({ id: b.id, label: b.name }))].map((f) => (
             <button
               key={f.id}
               onClick={() => setFilter(f.id)}
-              className={cn("rounded-full border px-3 py-1 text-[12.5px]", filter === f.id ? "border-fg bg-fg text-bg" : "border-line text-muted hover:bg-hover")}
+              className={cn("rounded-full px-3 py-1 text-[12px] transition-colors duration-[120ms]", filter === f.id ? "bg-control font-medium text-fg" : "text-muted hover:bg-hover")}
             >
               {f.label}
             </button>
@@ -83,7 +83,7 @@ export function MemoryRoute() {
         {!list.length ? (
           <EmptyState icon={<Brain />} title="Nothing remembered yet" body="Bots save facts as they learn them, like how you like things done. You can add your own too." />
         ) : (
-          <div className="divide-y divide-line rounded-xl border border-line bg-panel">
+          <div className="divide-y divide-line rounded-xl bg-card">
             {list.map((m) => {
               const bot = m.botId ? byId.get(m.botId) : undefined
               return (
@@ -92,7 +92,7 @@ export function MemoryRoute() {
                   <div className="min-w-0 flex-1">
                     <p className="text-[13px] font-medium">{m.key}</p>
                     <p className="selectable mt-0.5 text-[13px] text-muted">{m.content}</p>
-                    <p className="mt-1 text-[11px] text-faint">{bot ? bot.name : "Every bot"} · {ago(m.updatedAt)}</p>
+                    <p className="mt-1 text-[12px] text-faint">{bot ? bot.name : "Every bot"} · {ago(m.updatedAt)}</p>
                   </div>
                   <div className="flex gap-1 opacity-0 transition-opacity group-hover:opacity-100">
                     <Button size="icon-sm" variant="ghost" onClick={() => setEditing({ open: true, memory: m })} aria-label="Edit"><Pencil /></Button>

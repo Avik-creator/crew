@@ -19,61 +19,109 @@ import { Spinner } from "./ui/spinner"
 
 type State = { kind: "connecting"; slow: boolean } | { kind: "live" } | { kind: "error"; message: string } | { kind: "closed" }
 
+// Open screens outlive the view showing them. Switching the panel's tab, moving
+// between chats or opening the large view re-attaches the same connection, so
+// a screen that was live stays live instead of connecting from scratch.
+type Live = { el: HTMLDivElement; rfb: RFB | null; state: State; subs: Set<(s: State) => void>; drop?: ReturnType<typeof setTimeout>; cancelled: boolean }
+const screens = new Map<string, Live>()
+const KEEP_MS = 2 * 60_000
+
+function setLive(live: Live, state: State) {
+  live.state = state
+  for (const fn of live.subs) fn(state)
+}
+
+function closeScreen(botId: string) {
+  const live = screens.get(botId)
+  if (!live) return
+  screens.delete(botId)
+  live.cancelled = true
+  clearTimeout(live.drop)
+  live.rfb?.disconnect()
+  live.el.remove()
+}
+
+function openScreen(botId: string): Live {
+  const found = screens.get(botId)
+  if (found && found.state.kind !== "error" && found.state.kind !== "closed") {
+    clearTimeout(found.drop)
+    return found
+  }
+  if (found) closeScreen(botId)
+  const el = document.createElement("div")
+  el.style.position = "absolute"
+  el.style.inset = "0"
+  const live: Live = { el, rfb: null, state: { kind: "connecting", slow: false }, subs: new Set(), cancelled: false }
+  screens.set(botId, live)
+  setTimeout(() => !live.cancelled && live.state.kind === "connecting" && setLive(live, { kind: "connecting", slow: true }), 4000)
+  void (async () => {
+    try {
+      const { path, password } = await api<{ path: string; password: string }>(`/bots/${botId}/screen-ticket`, { method: "POST" })
+      if (live.cancelled) return
+      const conn = new RFB(el, `${serverBase().replace(/^http/, "ws")}${path}`, { credentials: { password }, wsProtocols: ["binary"] })
+      conn.scaleViewport = true
+      conn.resizeSession = false
+      conn.background = "transparent"
+      conn.qualityLevel = 6
+      conn.viewOnly = true
+      conn.addEventListener("connect", () => setLive(live, { kind: "live" }))
+      conn.addEventListener("disconnect", () => {
+        if (live.state.kind !== "error") setLive(live, { kind: "closed" })
+        if (screens.get(botId) === live) screens.delete(botId)
+      })
+      conn.addEventListener("securityfailure", () => setLive(live, { kind: "error", message: "The screen refused the connection." }))
+      live.rfb = conn
+    } catch (err) {
+      if (!live.cancelled) setLive(live, { kind: "error", message: errorMessage(err) })
+    }
+  })()
+  return live
+}
+
 // A bot's display on the cloud computer, streamed over VNC through the server.
 // View-only by default; "Take control" lets the person use it directly.
 function CloudScreen({ bot, control, compact, className }: { bot: Bot; control: boolean; compact?: boolean; className?: string }) {
   const ref = useRef<HTMLDivElement>(null)
   const rfb = useRef<RFB | null>(null)
-  const [state, setState] = useState<State>({ kind: "connecting", slow: false })
+  const [state, setState] = useState<State>(() => screens.get(bot.id)?.state ?? { kind: "connecting", slow: false })
   const [attempt, setAttempt] = useState(0)
   // A slow connect only means a cold start when the computer wasn't running
   const asleep = useMe().data?.computer.status !== "running"
 
   useEffect(() => {
-    let cancelled = false
-    setState({ kind: "connecting", slow: false })
-    const slow = setTimeout(() => !cancelled && setState((s) => (s.kind === "connecting" ? { kind: "connecting", slow: true } : s)), 4000)
-    void (async () => {
-      try {
-        const { path, password } = await api<{ path: string; password: string }>(`/bots/${bot.id}/screen-ticket`, { method: "POST" })
-        if (cancelled || !ref.current) return
-        const conn = new RFB(ref.current, `${serverBase().replace(/^http/, "ws")}${path}`, {
-          credentials: { password },
-          wsProtocols: ["binary"],
-        })
-        conn.scaleViewport = true
-        conn.resizeSession = false
-        conn.background = "transparent"
-        conn.qualityLevel = 6
-        conn.viewOnly = !control
-        conn.addEventListener("connect", () => setState({ kind: "live" }))
-        conn.addEventListener("disconnect", () => setState((s) => (s.kind === "error" ? s : { kind: "closed" })))
-        conn.addEventListener("securityfailure", () => setState({ kind: "error", message: "The screen refused the connection." }))
-        rfb.current = conn
-      } catch (err) {
-        if (!cancelled) setState({ kind: "error", message: errorMessage(err) })
-      }
-    })()
+    if (attempt) closeScreen(bot.id)
+    const live = openScreen(bot.id)
+    ref.current?.appendChild(live.el)
+    const sync = (s: State) => {
+      rfb.current = live.rfb
+      setState(s)
+    }
+    live.subs.add(sync)
+    sync(live.state)
+    // Re-fit the picture to wherever it's shown now
+    if (live.rfb) live.rfb.scaleViewport = true
     return () => {
-      cancelled = true
-      clearTimeout(slow)
-      rfb.current?.disconnect()
+      live.subs.delete(sync)
+      if (live.rfb) live.rfb.viewOnly = true
+      live.el.remove()
       rfb.current = null
+      // Kept a while for coming back; closed if nobody does
+      if (!live.subs.size && screens.get(bot.id) === live) live.drop = setTimeout(() => !live.subs.size && closeScreen(bot.id), KEEP_MS)
     }
   }, [bot.id, attempt])
 
   useEffect(() => {
     if (rfb.current) rfb.current.viewOnly = !control
     if (control) rfb.current?.focus()
-  }, [control])
+  }, [control, state.kind])
 
   return (
-    <div className={cn("relative overflow-hidden rounded-xl border border-line bg-black/90", className)}>
+    <div className={cn("relative overflow-hidden rounded-xl bg-black", className)}>
       {/* noVNC stops every click on its canvas, even view-only. Without control the
           canvas lets clicks through, so the preview around it can open the large view. */}
       <div ref={ref} className={cn("absolute inset-0 [&_canvas]:!cursor-default", control ? "[&_canvas]:!cursor-auto" : "pointer-events-none")} />
       {state.kind !== "live" ? (
-        <div className="absolute inset-0 grid place-items-center bg-panel/90 text-center">
+        <div className="absolute inset-0 grid place-items-center bg-card/95 text-center backdrop-blur-sm">
           <div className="max-w-xs px-6">
             {state.kind === "connecting" ? (
               <>
@@ -126,8 +174,8 @@ function ScreenViewer({
     <D.Root open={open} onOpenChange={onOpenChange}>
       <D.Portal>
         {/* no-drag: Electron's window-drag strips under the headers would otherwise eat clicks on the top of the dialog */}
-        <D.Overlay className="no-drag fixed inset-0 z-50 bg-black/55 backdrop-blur-[2px] animate-fade-in" />
-        <D.Content className="no-drag fixed inset-6 z-50 flex flex-col rounded-2xl border border-line bg-panel p-3 shadow-pop outline-none animate-fade-in">
+        <D.Overlay className="no-drag fixed inset-0 z-50 bg-black/55 animate-fade-in" />
+        <D.Content className="no-drag fixed inset-6 z-50 flex flex-col rounded-2xl bg-menu p-3 shadow-float outline-none animate-pop-in">
           <div className="flex items-center justify-between gap-3 px-1 pb-3">
             <D.Title className="flex items-center gap-2 text-[14px] font-semibold">
               <BotAvatar bot={bot} size="sm" /> {bot.name}’s screen
@@ -135,7 +183,7 @@ function ScreenViewer({
             <D.Description className="sr-only">Live view of {bot.name}’s screen on the cloud computer</D.Description>
             <div className="flex items-center gap-3">
               <Tip label={control ? "You're in control. The bot can still act." : "Use the screen yourself"}>
-                <label className="flex items-center gap-2 text-[12.5px] text-muted">
+                <label className="flex items-center gap-2 text-[12px] text-muted">
                   <Hand className="size-3.5" /> Take control
                   <Switch checked={control} onCheckedChange={onControl} />
                 </label>
@@ -148,7 +196,7 @@ function ScreenViewer({
             </div>
           </div>
           <CloudScreen bot={bot} control={control} className="min-h-0 flex-1" />
-          <p className="pt-2 text-center text-[11px] text-faint">Shared cloud computer · logins and files are shared by all bots</p>
+          <p className="pt-2 text-center text-[12px] text-faint">Shared cloud computer · logins and files are shared by all bots</p>
         </D.Content>
       </D.Portal>
     </D.Root>
@@ -171,14 +219,14 @@ function Routines({ bot }: { bot: Bot }) {
         </Tip>
       </div>
       {mine.length ? (
-        <ul className="flex flex-col">
+        <ul className="flex flex-col gap-1.5">
           {mine.map((s) => (
             <li key={s.id}>
-              <Link href="/schedules" className="flex items-center gap-2.5 rounded-xl px-2.5 py-2.5 transition-colors hover:bg-hover">
+              <Link href="/schedules" className="flex items-center gap-2.5 rounded-xl bg-card px-3 py-2.5 transition-colors duration-[120ms] hover:bg-raised">
                 {s.enabled ? <Clock className="size-4 shrink-0 text-ok" /> : <Pause className="size-4 shrink-0 text-muted" />}
                 <span className="min-w-0 flex-1">
-                  <span className={cn("block truncate text-[15px] font-medium", !s.enabled && "text-muted")}>{s.name}</span>
-                  <span className="block truncate text-[13px] text-muted/80">{describeSchedule(s)}</span>
+                  <span className={cn("block truncate text-[13px] font-medium", !s.enabled && "text-muted")}>{s.name}</span>
+                  <span className="block truncate text-[12px] text-muted">{describeSchedule(s)}</span>
                 </span>
               </Link>
             </li>
@@ -192,7 +240,7 @@ function Routines({ bot }: { bot: Bot }) {
 }
 
 const tab =
-  "flex-1 rounded-md px-2 text-[13px] font-medium text-muted transition-colors hover:text-fg data-[state=active]:bg-bg data-[state=active]:text-fg data-[state=active]:shadow-sm dark:data-[state=active]:bg-hover"
+  "h-7 rounded-full px-3 text-[13px] font-medium text-muted transition-colors duration-[120ms] hover:text-fg data-[state=active]:bg-control data-[state=active]:text-fg"
 
 // The right-hand panel, after Rakazo's bot panel: who the bot is, then tabs for
 // its computer and its routines. The live preview opens large on a click.
@@ -217,7 +265,7 @@ export function ScreenPanel({ bots, initialBotId, onClose, controlRequested }: {
   if (!bot) return null
 
   return (
-    <aside className="relative flex h-full shrink-0 flex-col border-l border-fg/[0.06] bg-bg" style={{ width }}>
+    <aside className="relative flex h-full shrink-0 flex-col bg-sidebar" style={{ width }}>
       <ResizeHandle side="start" width={width} onWidth={setWidth} label="Resize panel" />
       <div className="min-h-0 flex-1 overflow-y-auto px-5 py-[17px]">
         <div className="mb-4 flex items-center justify-between gap-2">
@@ -256,7 +304,7 @@ export function ScreenPanel({ bots, initialBotId, onClose, controlRequested }: {
         </div>
 
         <Tabs.Root defaultValue="computer">
-          <Tabs.List className="flex h-8 w-full rounded-lg bg-raised p-[3px]" aria-label={`${bot.name}’s details`}>
+          <Tabs.List className="flex w-full justify-center gap-1" aria-label={`${bot.name}’s details`}>
             <Tabs.Trigger value="computer" className={tab}>
               Computer
             </Tabs.Trigger>
@@ -264,7 +312,7 @@ export function ScreenPanel({ bots, initialBotId, onClose, controlRequested }: {
               Routines
             </Tabs.Trigger>
           </Tabs.List>
-          <Tabs.Content value="computer" className="pt-4 outline-none">
+          <Tabs.Content value="computer" forceMount className="pt-4 outline-none animate-fade-in data-[state=inactive]:hidden">
             {bot.runsOn === "cloud" ? (
               <>
                 {/* A div, not a button: the preview can hold its own "Try again" button */}
@@ -288,13 +336,13 @@ export function ScreenPanel({ bots, initialBotId, onClose, controlRequested }: {
                     <CloudScreen key={bot.id} bot={bot} control={false} compact className="absolute inset-0 rounded-[14px] border-0" />
                   )}
                   <span className="pointer-events-none absolute inset-0 grid place-items-center bg-black/40 opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">
-                    <span className="flex items-center gap-1.5 rounded-full bg-bg px-3.5 py-2 text-[14px] text-fg shadow-md">
+                    <span className="flex h-8 items-center gap-1.5 rounded-full bg-menu px-3.5 text-[13px] font-medium text-fg shadow-float">
                       <Maximize2 className="size-3.5" /> Open
                     </span>
                   </span>
                 </div>
                 <div className="mt-3 flex items-center justify-between gap-2">
-                  <span className="truncate text-[14px] text-muted">{bot.name}’s screen</span>
+                  <span className="truncate text-[13px] text-muted">{bot.name}’s screen</span>
                   <Button
                     size="sm"
                     variant="outline"
@@ -310,13 +358,13 @@ export function ScreenPanel({ bots, initialBotId, onClose, controlRequested }: {
                 <p className="mt-3 text-[12px] leading-relaxed text-faint">Shared cloud computer. Logins and files are shared by all your bots.</p>
               </>
             ) : (
-              <div className="flex flex-col items-center gap-2 rounded-[14px] bg-raised/60 px-6 py-7 text-center">
+              <div className="flex flex-col items-center gap-2 rounded-xl bg-card px-6 py-7 text-center">
                 <Laptop className="size-5 text-muted" />
                 <p className="text-[13px] text-muted">Works on your Mac. A purple frame shows while it’s in control; ⌘⇧Esc stops it.</p>
               </div>
             )}
           </Tabs.Content>
-          <Tabs.Content value="routines" className="pt-4 outline-none">
+          <Tabs.Content value="routines" className="pt-4 outline-none animate-fade-in">
             <Routines bot={bot} />
           </Tabs.Content>
         </Tabs.Root>
