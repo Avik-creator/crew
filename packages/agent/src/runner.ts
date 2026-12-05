@@ -2,14 +2,14 @@ import { randomUUID } from "node:crypto"
 import { hostname } from "node:os"
 
 import { bots, db, messages, runs, type Run } from "@crew/db"
-import type { TurnPayload } from "@crew/shared"
+import { LIMITS, type TurnPayload } from "@crew/shared"
 import { and, asc, eq, inArray, isNull, lt, or, sql } from "drizzle-orm"
 import { convertToModelMessages, experimental_createSteering, type Experimental_Steering, type UIMessage, type UIMessageChunk, type UserModelMessage } from "ai"
 
 import type { EventSink, TurnDispatcher } from "./context"
 import { liveReplies } from "./live"
 import { saveMessage, settleToolCalls } from "./store"
-import { runTurn } from "./turn"
+import { runTurn, TurnTimeout } from "./turn"
 
 // A running turn renews its claim every few seconds. A claim that lapses means
 // its process died, and the sweep finds it.
@@ -182,6 +182,9 @@ export class TurnRunner implements TurnDispatcher {
     const turn: ActiveTurn = { controller, botId: run.botId, threadId: run.threadId, steering: experimental_createSteering(), steers: new Set() }
     this.active.set(run.id, turn)
     const heartbeat = setInterval(() => void this.renew(run.id, controller), HEARTBEAT_MS)
+    // A turn that hangs (a provider that never answers, a tool that never
+    // returns) ends with a reason instead of holding the bot forever
+    const deadline = setTimeout(() => controller.abort(new TurnTimeout()), LIMITS.maxTurnMs)
     let crash: unknown
     try {
       await runTurn(run, {
@@ -196,10 +199,11 @@ export class TurnRunner implements TurnDispatcher {
       console.error("Turn crashed:", err)
     } finally {
       clearInterval(heartbeat)
+      clearTimeout(deadline)
       this.active.delete(run.id)
       liveReplies.end(run.id)
       // A turn that stopped before the model ran never answers for its messages
-      for (const settle of [...turn.steers]) settle(!controller.signal.aborted)
+      for (const settle of [...turn.steers]) settle(!controller.signal.aborted || controller.signal.reason instanceof TurnTimeout)
     }
     if (this.stopping) return
     // A turn that threw before it could record how it ended

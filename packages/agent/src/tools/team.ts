@@ -1,7 +1,7 @@
 import { bots, connections, db, devices, mcpServers, schedules, threadMembers, threads, userSettings } from "@crew/db"
 import { BOT_COLOR_NAMES, BOT_INSTRUCTIONS_MAX, BOT_JOB_MAX, BOT_NAME_MAX, LIMITS } from "@crew/shared"
 import { tool, type Tool } from "ai"
-import { and, eq, inArray, ne } from "drizzle-orm"
+import { and, eq, inArray, isNull, ne } from "drizzle-orm"
 import { z } from "zod"
 
 import type { TurnContext } from "../context"
@@ -17,7 +17,7 @@ const LOOKS = [
 const norm = (s: string) => s.trim().replace(/^@/, "").toLowerCase()
 
 async function teamOf(userId: string) {
-  return db.select().from(bots).where(and(eq(bots.userId, userId), ne(bots.status, "hidden")))
+  return db.select().from(bots).where(and(eq(bots.userId, userId), ne(bots.status, "hidden"), isNull(bots.purgeAt)))
 }
 
 // Connected apps the person can hand to a bot, by name

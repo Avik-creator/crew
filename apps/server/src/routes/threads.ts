@@ -2,7 +2,7 @@ import { ensureChief, liveReplies } from "@crew/agent"
 import { bots, db, messages, runs, threadMembers, threads } from "@crew/db"
 import { groupInputSchema, LIMITS, sendMessageSchema } from "@crew/shared"
 import { json } from "../lib/validate"
-import { and, desc, eq, inArray, lt } from "drizzle-orm"
+import { and, desc, eq, inArray, isNull, lt } from "drizzle-orm"
 import { Hono } from "hono"
 import { streamSSE } from "hono/streaming"
 import { z } from "zod"
@@ -49,7 +49,7 @@ export const threadRoutes = new Hono<AppEnv>()
     const rows = await db
       .select()
       .from(threads)
-      .where(and(eq(threads.userId, user.id), eq(threads.archived, c.req.query("archived") === "true")))
+      .where(and(eq(threads.userId, user.id), isNull(threads.purgeAt), eq(threads.archived, c.req.query("archived") === "true")))
       .orderBy(desc(threads.lastMessageAt))
     const members = await membersOf(rows.map((t) => t.id))
     const active = await db
@@ -109,15 +109,23 @@ export const threadRoutes = new Hono<AppEnv>()
       .from(runs)
       .where(and(eq(runs.threadId, thread.id), inArray(runs.status, ["queued", "running"])))
     await Promise.all(live.map((r) => runner.cancel(r.id).catch(() => {})))
-    await db.delete(threads).where(eq(threads.id, thread.id))
+    // Removed for good a minute later, so the delete can be undone
+    await db.update(threads).set({ purgeAt: new Date(Date.now() + LIMITS.undoDeleteMs) }).where(eq(threads.id, thread.id))
     publish(user.id, { type: "thread.removed", threadId: thread.id })
+    return c.body(null, 204)
+  })
+  .post("/:id/undelete", async (c) => {
+    const user = c.get("user")
+    const thread = await ownThread(user.id, c.req.param("id"))
+    await db.update(threads).set({ purgeAt: null }).where(eq(threads.id, thread.id))
+    publish(user.id, { type: "thread.updated", threadId: thread.id })
     return c.body(null, 204)
   })
   .post("/:id/clear", async (c) => {
     const user = c.get("user")
     const thread = await ownThread(user.id, c.req.param("id"))
     await db.delete(messages).where(eq(messages.threadId, thread.id))
-    await db.update(threads).set({ lastMessagePreview: "" }).where(eq(threads.id, thread.id))
+    await db.update(threads).set({ lastMessagePreview: "", summary: "", summaryThrough: null }).where(eq(threads.id, thread.id))
     publish(user.id, { type: "thread.updated", threadId: thread.id, cleared: true })
     return c.body(null, 204)
   })

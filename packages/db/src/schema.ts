@@ -172,6 +172,8 @@ export const bots = pgTable(
     // other bots. At most one per person.
     role: text("role").$type<"member" | "chief">().notNull().default("member"),
     wakeBudgetDaily: integer("wake_budget_daily").notNull().default(50),
+    // Deleted, but kept until then so the delete can be undone
+    purgeAt: timestamp("purge_at", { withTimezone: true }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -230,6 +232,12 @@ export const threads = pgTable(
     // Last time the person opened it, for unread dots
     lastReadAt: timestamp("last_read_at", { withTimezone: true }).notNull().defaultNow(),
     archived: boolean("archived").notNull().default(false),
+    // Deleted, but kept until then so the delete can be undone
+    purgeAt: timestamp("purge_at", { withTimezone: true }),
+    // What happened before the messages a turn reads, folded into a few
+    // paragraphs, and the newest message it covers
+    summary: text("summary").notNull().default(""),
+    summaryThrough: timestamp("summary_through", { withTimezone: true }),
     createdAt: createdAt(),
   },
   (t) => [index("threads_user_idx").on(t.userId, t.lastMessageAt)],

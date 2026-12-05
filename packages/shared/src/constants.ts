@@ -14,6 +14,12 @@ export const LIMITS = {
   maxToolTextLength: 20_000,
   // Messages of history a turn reads
   historyMessages: 40,
+  // Older messages are folded into the chat's summary this many at a time
+  summaryBatch: 20,
+  // Longest a turn may run before it's stopped (longer than an approval wait)
+  maxTurnMs: 30 * 60_000,
+  // How long a deleted bot or chat can still be brought back
+  undoDeleteMs: 60_000,
   // How long a live tool call waits for the person to approve or take over
   approvalWaitMs: 15 * 60_000,
   // Idle time before a cloud computer pauses itself

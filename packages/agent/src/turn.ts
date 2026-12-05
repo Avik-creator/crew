@@ -34,9 +34,10 @@ import { and, eq, gte, inArray, ne } from "drizzle-orm"
 import { builtinApproval } from "./approval"
 import type { EventSink, TurnContext, TurnDispatcher } from "./context"
 import { loadHistory, stripImages } from "./history"
-import { languageModel, SCREEN_MODEL } from "./model"
+import { languageModel, modelChain, SCREEN_MODEL } from "./model"
 import { buildSystemPrompt } from "./prompt"
 import { saveMessage, settleToolCalls } from "./store"
+import { summarizeThread } from "./summary"
 import { collabTools } from "./tools/collab"
 import { appTools } from "./tools/apps"
 import { browserTools } from "./tools/browser"
@@ -59,6 +60,17 @@ export type TurnDeps = {
 export type TurnResult = { status: "completed" | "waiting" | "skipped" | "failed" | "cancelled"; runId?: string; reason?: string }
 
 const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err))
+
+// The abort reason when a turn runs past LIMITS.maxTurnMs, so it ends as a
+// failure with a reason instead of looking like the person stopped it
+export class TurnTimeout extends Error {
+  constructor() {
+    super(`It ran for over ${LIMITS.maxTurnMs / 60_000} minutes, so it was stopped. Ask again, or break the job into smaller steps.`)
+  }
+}
+
+// Tools that hand work to teammates: the job isn't done when this turn is
+const DELEGATING = new Set(["messageBot", "handoff"])
 
 // Reasons that come from the person and so ignore the daily wake budget
 const PERSON_REASONS = new Set(["chat", "approval", "takeover", "group"])
@@ -195,7 +207,7 @@ export async function runTurn(run: Run, deps: TurnDeps): Promise<TurnResult> {
     db.select().from(bots).where(eq(bots.id, payload.botId)),
     db.select().from(threads).where(eq(threads.id, payload.threadId)),
   ])
-  if (!bot || !thread) return skip(runId, "Bot or thread was deleted")
+  if (!bot || !thread || bot.purgeAt || thread.purgeAt) return skip(runId, "Bot or thread was deleted")
   if (bot.status !== "active") return skip(runId, `${bot.name} is ${bot.status}`)
   if (payload.hop > LIMITS.maxHops) return skip(runId, "Too many hops")
   if (!PERSON_REASONS.has(payload.reason) && (await wakesToday(bot.id, runId)) >= bot.wakeBudgetDaily) {
@@ -295,61 +307,105 @@ export async function runTurn(run: Run, deps: TurnDeps): Promise<TurnResult> {
     // A bot on the default model hands the screen to one that can aim, from
     // its first screenshot on. A model the person picked is kept throughout.
     const screenModel = bot.model ? undefined : languageModel(SCREEN_MODEL())
-    // A provider error ends the stream without throwing; it's kept here so the
-    // turn fails with the reason instead of finishing silently
-    let failure: unknown
-    const result = streamText({
-      model: languageModel(bot.model),
-      system,
-      messages: await convertToModelMessages(history, { tools, ignoreIncompleteToolCalls: true }),
-      tools,
-      toolApproval: ({ toolCall }) => approvalOf[toolCall.toolName] ?? builtin(toolCall.toolName, toolCall.input),
-      stopWhen: [isStepCount(LIMITS.maxStepsPerTurn), hasToolCall("requestTakeover")],
-      prepareStep: ({ messages: stepMessages, steps }) => ({
-        messages: pruneImages(stepMessages),
-        ...(screenModel && steps.some((s) => s.toolCalls.some((c) => SCREEN_TOOLS.has(c.toolName))) ? { model: screenModel } : {}),
-      }),
-      abortSignal: deps.signal,
-      experimental_steering: deps.steering,
-      onError: ({ error }) => {
-        failure ??= error
-      },
-    })
+    const modelMessages = await convertToModelMessages(history, { tools, ignoreIncompleteToolCalls: true })
+    // Every attempt writes into the same reply, so the app sees one message
+    const replyId = generateId()
+    const models = modelChain(bot.model)
 
-    let saved: Promise<UIMessage> | undefined
-    const stream = result.toUIMessageStream({
-      originalMessages: history,
-      generateMessageId: generateId,
-      // The real reason, not "An error occurred.", for failed tools and the stream
-      onError: errorText,
-      messageMetadata: ({ part }) => (part.type === "start" ? metadata : undefined),
-      onFinish: ({ responseMessage }) => {
-        saved = (async () => {
-          const parts = stripImages(responseMessage.parts)
-          if (parts.length) {
-            const row = await saveMessage({
-              id: responseMessage.id,
-              threadId: thread.id,
-              role: "assistant",
-              authorType: "bot",
-              authorId: bot.id,
-              parts,
-              metadata: { ...metadata, ...(responseMessage.metadata as object | undefined) },
-              chainId: payload.chainId,
-              hop: payload.hop,
-              runId,
-            })
-            await emit({ type: "message.created", threadId: thread.id, messageId: row.id, botId: bot.id })
-          }
-          return { ...responseMessage, parts: parts as UIMessage["parts"] }
-        })()
-      },
-    })
-    await deps.pipe(stream)
-    const reply = saved ? await saved : undefined
+    // A provider error ends the stream without throwing; it's kept so the turn
+    // fails with the reason instead of finishing silently. If the model failed
+    // before it wrote or did anything, the next model in the chain takes the
+    // turn: nothing has happened yet that a second try could repeat.
+    let failure: unknown
+    let finished: UIMessage | undefined
+    let result!: ReturnType<typeof streamText>
+    for (let attempt = 0; ; attempt++) {
+      failure = undefined
+      finished = undefined
+      let produced = false
+      const canRetry = () => !produced && attempt + 1 < models.length && !deps.signal?.aborted
+      let retrying = false
+      result = streamText({
+        model: languageModel(models[attempt]),
+        system,
+        messages: modelMessages,
+        tools,
+        maxRetries: 3,
+        toolApproval: ({ toolCall }) => approvalOf[toolCall.toolName] ?? builtin(toolCall.toolName, toolCall.input),
+        stopWhen: [isStepCount(LIMITS.maxStepsPerTurn), hasToolCall("requestTakeover")],
+        prepareStep: ({ messages: stepMessages, steps }) => ({
+          messages: pruneImages(stepMessages),
+          ...(screenModel && steps.some((s) => s.toolCalls.some((c) => SCREEN_TOOLS.has(c.toolName))) ? { model: screenModel } : {}),
+        }),
+        abortSignal: deps.signal,
+        experimental_steering: deps.steering,
+        onChunk: () => {
+          produced = true
+        },
+        onError: ({ error }) => {
+          failure ??= error
+        },
+      })
+      const stream = result
+        .toUIMessageStream({
+          originalMessages: history,
+          generateMessageId: () => replyId,
+          // The real reason, not "An error occurred.", for failed tools and the stream
+          onError: errorText,
+          messageMetadata: ({ part }) => (part.type === "start" ? metadata : undefined),
+          onFinish: ({ responseMessage }) => {
+            finished = responseMessage
+          },
+        })
+        .pipeThrough(
+          new TransformStream<UIMessageChunk, UIMessageChunk>({
+            transform(chunk, out) {
+              // A failed attempt that will be retried leaves no trace in the
+              // reply, and later attempts continue the message already started
+              if (retrying || (chunk.type === "error" && canRetry())) {
+                retrying = true
+                return
+              }
+              if (attempt > 0 && chunk.type === "start") return
+              out.enqueue(chunk)
+            },
+          }),
+        )
+      await deps.pipe(stream)
+      if (failure && canRetry()) {
+        console.warn(`${bot.name}'s model ${models[attempt]} didn't start (${errorText(failure)}); trying ${models[attempt + 1]}`)
+        continue
+      }
+      break
+    }
+
+    let reply: UIMessage | undefined
+    // Set in a callback, which TypeScript's narrowing can't see
+    const final = finished as UIMessage | undefined
+    if (final) {
+      const parts = stripImages(final.parts)
+      if (parts.some((p) => (p as { type: string }).type !== "step-start")) {
+        const row = await saveMessage({
+          id: final.id,
+          threadId: thread.id,
+          role: "assistant",
+          authorType: "bot",
+          authorId: bot.id,
+          parts,
+          metadata: { ...metadata, ...(final.metadata as object | undefined) },
+          chainId: payload.chainId,
+          hop: payload.hop,
+          runId,
+        })
+        await emit({ type: "message.created", threadId: thread.id, messageId: row.id, botId: bot.id })
+      }
+      reply = { ...final, parts: parts as UIMessage["parts"] }
+    }
     const usage = await Promise.resolve(result.totalUsage).catch(() => undefined)
     const steps = (await Promise.resolve(result.steps).catch(() => [])).length
 
+    // Ran past its time: a failure with a reason, not a stop by the person
+    if (deps.signal?.reason instanceof TurnTimeout) throw deps.signal.reason
     if (failure && !deps.signal?.aborted) throw failure
 
     // Stopped by the person: the stream ends quietly and what was written so
@@ -416,13 +472,14 @@ export async function runTurn(run: Run, deps: TurnDeps): Promise<TurnResult> {
       .where(eq(runs.id, runId))
     await emit({ type: "run.finished", threadId: thread.id, runId, botId: bot.id, status: "completed" })
     await emit({ type: "thread.updated", threadId: thread.id })
-    if (background && replyText && !pending.length && thread.kind !== "bot") {
+    if (replyText && !pending.length && thread.kind !== "bot" && (await jobDone(reply, bot.id, thread.id))) {
       await emit({ type: "notify", title: bot.name, body: replyText.slice(0, 140), threadId: thread.id })
     }
+    void summarizeThread(thread.id)
     return { status, runId }
   } catch (err) {
     const message = errorText(err)
-    const cancelled = deps.signal?.aborted ?? false
+    const cancelled = (deps.signal?.aborted ?? false) && !(deps.signal?.reason instanceof TurnTimeout)
     await settle(cancelled ? "Stopped." : `Stopped: ${message}`).catch(() => {})
     await db
       .update(runs)
@@ -447,6 +504,24 @@ export async function runTurn(run: Run, deps: TurnDeps): Promise<TurnResult> {
       () => {},
     )
   }
+}
+
+// Whether this turn's end is news for the person. A turn that handed work to
+// teammates isn't the end of the job: the turn that takes their answers back
+// is. Nor is one the person has already written past (their next message is
+// queued for this bot). The app stays quiet while its window is in front.
+async function jobDone(reply: UIMessage | undefined, botId: string, threadId: string) {
+  const delegated = ((reply?.parts ?? []) as ToolPart[]).some((p) => {
+    const name = p.type === "dynamic-tool" ? p.toolName : p.type.startsWith("tool-") ? p.type.slice(5) : null
+    return !!name && DELEGATING.has(name) && p.state === "output-available"
+  })
+  if (delegated) return false
+  const [next] = await db
+    .select({ id: runs.id })
+    .from(runs)
+    .where(and(eq(runs.botId, botId), eq(runs.threadId, threadId), eq(runs.status, "queued"), inArray(runs.trigger, ["chat", "group"])))
+    .limit(1)
+  return !next
 }
 
 // Copies the answer into the conversation the question came from and wakes

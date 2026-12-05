@@ -2,7 +2,7 @@ import { directThread, ensureChief } from "@crew/agent"
 import { approvals, bots, bridges, db, messages, runs, takeovers, threads, type Bridge } from "@crew/db"
 import type { AppEvent } from "@crew/shared"
 import { decrypt } from "@crew/shared/node"
-import { and, eq, ne } from "drizzle-orm"
+import { and, eq, isNull, ne } from "drizzle-orm"
 
 import { decideApproval } from "./approvals"
 import { publish, tap } from "./bus"
@@ -95,7 +95,7 @@ async function setStatus(id: string, values: Partial<Pick<Bridge, "status" | "er
 // ── Incoming: messages and button presses ──
 
 async function botsOf(userId: string) {
-  return db.select().from(bots).where(and(eq(bots.userId, userId), ne(bots.status, "hidden")))
+  return db.select().from(bots).where(and(eq(bots.userId, userId), ne(bots.status, "hidden"), isNull(bots.purgeAt)))
 }
 
 async function photoOf(token: string, msg: TgMessage) {

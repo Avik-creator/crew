@@ -1,7 +1,7 @@
 import { bots, db, threadMembers, threads, takeovers } from "@crew/db"
 import { LIMITS } from "@crew/shared"
 import { tool, type Tool } from "ai"
-import { and, eq, ne } from "drizzle-orm"
+import { and, eq, isNull, ne } from "drizzle-orm"
 import { z } from "zod"
 
 import type { TurnContext } from "../context"
@@ -11,7 +11,7 @@ async function findBot(ctx: TurnContext, name: string) {
   const list = await db
     .select()
     .from(bots)
-    .where(and(eq(bots.userId, ctx.userId), ne(bots.id, ctx.bot.id), ne(bots.status, "hidden")))
+    .where(and(eq(bots.userId, ctx.userId), ne(bots.id, ctx.bot.id), ne(bots.status, "hidden"), isNull(bots.purgeAt)))
   const wanted = name.trim().replace(/^@/, "").toLowerCase()
   return list.find((b) => b.name.toLowerCase() === wanted)
 }

@@ -43,6 +43,21 @@ async function attempt(work: () => Promise<unknown>) {
   await refresh()
 }
 
+// Deletes now and offers Undo while the server still keeps it (about a minute).
+// The main assistant isn't kept: it can be brought back in Settings instead.
+function deleteWithUndo(item: { bot: Pick<Bot, "id" | "name" | "role"> } | { thread: Pick<Thread, "id">; name: string }) {
+  const path = "bot" in item ? `/bots/${item.bot.id}` : `/threads/${item.thread.id}`
+  const name = "bot" in item ? item.bot.name : item.name
+  void attempt(async () => {
+    await api(path, { method: "DELETE" })
+    if ("bot" in item && item.bot.role === "chief") return
+    toast(`${name} deleted`, {
+      duration: 8_000,
+      action: { label: "Undo", onClick: () => void attempt(() => api(`${path}/undelete`, { method: "POST" })) },
+    })
+  })
+}
+
 // What can be done to a chat, from its row's right-click menu or its header.
 // One list, so both places always offer the same things in the same order.
 export function useThreadActions(thread: Thread, bot?: Bot): Action[] {
@@ -87,14 +102,14 @@ export function useThreadActions(thread: Thread, bot?: Bot): Action[] {
       bot
         ? chief
           ? { title: `Remove ${bot.name}?`, body: "Its chat goes too. You can bring it back in Settings.", action: "Remove", danger: true }
-          : { title: `Delete ${bot.name}?`, body: "Its chat, notes and schedules are deleted for good. Archive it instead to keep them.", action: "Delete", danger: true }
-        : { title: `Delete ${name}?`, body: "Every message in it is deleted for good.", action: "Delete", danger: true },
+          : { title: `Delete ${bot.name}?`, body: "Its chat, notes and schedules are deleted. Archive it instead to keep them.", action: "Delete", danger: true }
+        : { title: `Delete ${name}?`, body: "Every message in it is deleted.", action: "Delete", danger: true },
     ).then((ok) => {
       if (!ok) return
       leave()
       if (bot) dropBot(bot.id)
       dropThreads([thread.id])
-      void attempt(() => api(bot ? `/bots/${bot.id}` : `/threads/${thread.id}`, { method: "DELETE" }))
+      deleteWithUndo(bot ? { bot } : { thread, name })
     })
 
   const actions: Action[] = []
@@ -155,12 +170,12 @@ export function archivedActions(item: { bot: Bot } | { thread: Thread; label: st
     { id: "sep", separator: true },
     {
       id: "delete",
-      label: "Delete for good…",
+      label: "Delete…",
       icon: <Trash />,
       danger: true,
       run: () =>
-        void confirmAction({ title: `Delete ${name}?`, body: "This can't be undone.", action: "Delete", danger: true }).then(
-          (ok) => ok && void attempt(() => api(isBot ? `/bots/${item.bot.id}` : `/threads/${item.thread.id}`, { method: "DELETE" })),
+        void confirmAction({ title: `Delete ${name}?`, body: isBot ? "Its chat, notes and schedules are deleted." : "Every message in it is deleted.", action: "Delete", danger: true }).then(
+          (ok) => ok && deleteWithUndo(isBot ? { bot: item.bot } : { thread: item.thread, name }),
         ),
     },
   ]

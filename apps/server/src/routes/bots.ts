@@ -1,10 +1,10 @@
 import { createBot, ensureChief, setBotServers, setChiefDismissed } from "@crew/agent"
 import { botServers, bots, db, mcpServers, runs, threadMembers, threads } from "@crew/db"
 import { getScreenUpstream, releaseDisplay } from "@crew/computer"
-import { botInputSchema } from "@crew/shared"
+import { botInputSchema, LIMITS } from "@crew/shared"
 import { signToken } from "@crew/shared/node"
 import { json } from "../lib/validate"
-import { and, eq, inArray, ne, or } from "drizzle-orm"
+import { and, eq, inArray, isNull, lt, ne, or } from "drizzle-orm"
 import { Hono } from "hono"
 import { z } from "zod"
 
@@ -37,6 +37,26 @@ async function stopRuns(botId: string) {
   await Promise.all(live.map((r) => runner.cancel(r.id).catch(() => {})))
 }
 
+// Deletes bots for good, with their own threads, and frees their screens
+async function removeBots(gone: (typeof bots.$inferSelect)[]) {
+  for (const bot of gone) {
+    const own = await ownThreadIds(bot.id)
+    await db.transaction(async (tx) => {
+      if (own.length) await tx.delete(threads).where(inArray(threads.id, own))
+      await tx.delete(bots).where(eq(bots.id, bot.id))
+    })
+    if (bot.runsOn === "cloud") void releaseDisplay(bot.userId, bot.displayNumber).catch(() => {})
+  }
+}
+
+// Removes bots and chats whose undo time has run out
+export async function purgeDeleted() {
+  const now = new Date()
+  const gone = await db.select().from(bots).where(lt(bots.purgeAt, now))
+  await removeBots(gone)
+  await db.delete(threads).where(lt(threads.purgeAt, now))
+}
+
 // Built-in connectors, plus custom ones this person added
 async function usableServers(userId: string, serverIds: string[]) {
   const ids = [...new Set(serverIds)]
@@ -64,7 +84,7 @@ export const botRoutes = new Hono<AppEnv>()
     const rows = await db
       .select()
       .from(bots)
-      .where(and(eq(bots.userId, user.id), archived ? eq(bots.status, "hidden") : ne(bots.status, "hidden")))
+      .where(and(eq(bots.userId, user.id), isNull(bots.purgeAt), archived ? eq(bots.status, "hidden") : ne(bots.status, "hidden")))
       .orderBy(bots.createdAt)
     // Only this person's bots' links, not everyone's
     const links = rows.length ? await db.select().from(botServers).where(inArray(botServers.botId, rows.map((b) => b.id))) : []
@@ -137,21 +157,40 @@ export const botRoutes = new Hono<AppEnv>()
     publish(user.id, { type: "team.updated" })
     return c.json({ id: bot.id, directThreadId: own[0] ?? null })
   })
+  // Gone at once, removed for good a minute later (purgeDeleted), so the
+  // delete can be undone. The main assistant comes back by itself, so it goes now.
   .delete("/:id", async (c) => {
     const user = c.get("user")
     const bot = await ownBot(user.id, c.req.param("id"))
     await stopRuns(bot.id)
-    // Remove the bot's own threads; groups keep their history without it
+    // The bot's own threads go with it; groups keep their history without it
     const own = await ownThreadIds(bot.id)
-    await db.transaction(async (tx) => {
-      if (own.length) await tx.delete(threads).where(inArray(threads.id, own))
-      await tx.delete(bots).where(eq(bots.id, bot.id))
-    })
-    if (bot.role === "chief") await setChiefDismissed(user.id, true)
-    if (bot.runsOn === "cloud") void releaseDisplay(user.id, bot.displayNumber).catch(() => {})
+    if (bot.role === "chief") {
+      await removeBots([bot])
+      await setChiefDismissed(user.id, true)
+    } else {
+      const purgeAt = new Date(Date.now() + LIMITS.undoDeleteMs)
+      await db.transaction(async (tx) => {
+        if (own.length) await tx.update(threads).set({ purgeAt }).where(inArray(threads.id, own))
+        await tx.update(bots).set({ purgeAt }).where(eq(bots.id, bot.id))
+      })
+    }
     for (const id of own) publish(user.id, { type: "thread.removed", threadId: id })
     publish(user.id, { type: "team.updated" })
     return c.body(null, 204)
+  })
+  .post("/:id/undelete", async (c) => {
+    const user = c.get("user")
+    const bot = await ownBot(user.id, c.req.param("id"))
+    if (!bot.purgeAt) return c.json({ id: bot.id, directThreadId: null })
+    const own = await ownThreadIds(bot.id)
+    await db.transaction(async (tx) => {
+      await tx.update(bots).set({ purgeAt: null }).where(eq(bots.id, bot.id))
+      if (own.length) await tx.update(threads).set({ purgeAt: null }).where(inArray(threads.id, own))
+    })
+    for (const id of own) publish(user.id, { type: "thread.updated", threadId: id })
+    publish(user.id, { type: "team.updated" })
+    return c.json({ id: bot.id, directThreadId: own[0] ?? null })
   })
   // A one-minute ticket for the live screen socket, plus the VNC password
   .post("/:id/screen-ticket", async (c) => {

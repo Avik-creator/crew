@@ -112,6 +112,7 @@ export function buildSystemPrompt(p: PromptInput) {
     ),
     section("What you know about " + userName, facts(p.memories.shared)),
     section("Your notes", facts(p.memories.own)),
+    section("Earlier in this chat", p.thread.summary ? `Older messages, summarized (the newest ones follow word for word):\n${p.thread.summary}` : ""),
     section("Rules", [
       "- Do the work, then reply briefly with what you did and what's left. Use Markdown.",
       `- ${userName} may write again while you work. Their new message shows up between your steps: take it into account, and if it changes the task, follow the newest.`,

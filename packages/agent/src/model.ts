@@ -10,6 +10,14 @@ export const ROUTER_MODEL = () => process.env.ROUTER_MODEL || "claude-haiku-5-5"
 // Places clicks once a turn is working a screen. gpt-5-4-nano lands 50-100px
 // off on a 1280x800 screenshot; mini and up are within a few pixels.
 export const SCREEN_MODEL = () => process.env.SCREEN_MODEL || "gpt-5-4-mini"
+// Takes a turn the bot's own model never started (provider down, rate limited).
+// Another provider on purpose. BACKUP_MODEL="" turns it off.
+export const BACKUP_MODEL = () => process.env.BACKUP_MODEL ?? "claude-haiku-5-5"
+
+// The models a turn tries, in order
+export function modelChain(id?: string | null): string[] {
+  return [...new Set([id || DEFAULT_MODEL(), BACKUP_MODEL()].filter(Boolean))]
+}
 
 export function languageModel(id?: string | null): LanguageModel {
   neon ??= createNeon({
